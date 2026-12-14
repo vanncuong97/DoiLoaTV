@@ -161,7 +161,7 @@ public final class MainActivity extends Activity {
         footerIcon.setBackground(box(0x05ffffff,6,0xff587084,1));
         hint=put(page,text(TIP,13.5f,SUB,false,Gravity.START),91,476,747,45);
         hint.setSingleLine(false);hint.setMaxLines(2);
-        put(page,text("v3.2",13,DIM,false,Gravity.END),857,478,59,41);
+        put(page,text("v3.3",13,DIM,false,Gravity.END),857,478,59,41);
         switchText.setNextFocusUpId(accessState.getId());
         switchText.setNextFocusRightId(rows[Protocol.TOGGLE].getId());
         accessState.setNextFocusLeftId(switchText.getId());
