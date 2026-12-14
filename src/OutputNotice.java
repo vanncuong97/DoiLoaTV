@@ -109,7 +109,12 @@ final class OutputNotice {
     private static final class Pill extends TextView {
         private static final int ENTER_MS = 280;
         private static final int HOLD_MS = 2000;
-        private static final int MINT = 0xff7ff3cb;
+        // 72 dp above the bottom on a 960 x 540 dp TV. Keep that position on all displays.
+        private static final float BOTTOM_FRACTION = 72f / 540f;
+        private static final int HEIGHT_DP = 40;
+        // Only the background is translucent. Keep text and status symbols readable.
+        private static final int SURFACE = 0xb8888a98;
+        private static final int MINT = 0xffb8ffe9;
         private static final int AMBER = 0xffffc669;
         private static final int CORAL = 0xffff9286;
         private final float density;
@@ -132,26 +137,26 @@ final class OutputNotice {
             density = getResources().getDisplayMetrics().density;
             // Give the shadow and entrance room inside the overlay's clipped window.
             frame = new FrameLayout(context);
-            frame.setPadding(dp(18), dp(16), dp(18), Math.round(screenHeight * 0.05f));
+            frame.setPadding(dp(14), dp(12), dp(14), Math.round(screenHeight * BOTTOM_FRACTION));
             frame.addView(this, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             setGravity(Gravity.CENTER_VERTICAL);
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
-            setTextColor(0xfffafcfe);
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            setTextColor(0xffffffff);
+            setShadowLayer(1.75f * density, 0f, 0.8f * density, 0x9c10121c);
             setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             setSingleLine(true);
             setEllipsize(TextUtils.TruncateAt.END);
-            setMinHeight(dp(52));
+            setMinHeight(dp(HEIGHT_DP));
             setIncludeFontPadding(false);
             setFocusable(false);
             setClickable(false);
             setImportantForAccessibility(preview ? IMPORTANT_FOR_ACCESSIBILITY_NO : IMPORTANT_FOR_ACCESSIBILITY_YES);
             GradientDrawable panel = new GradientDrawable();
-            panel.setColor(0xda101821);
-            panel.setStroke(Math.max(1, dp(0.8f)), 0x48ffffff);
+            panel.setColor(SURFACE);
             panel.setCornerRadius(dp(64));
             setBackground(panel);
-            setElevation(dp(8));
+            setElevation(dp(2));
             ink.setStrokeCap(Paint.Cap.ROUND);
             ink.setStrokeJoin(Paint.Join.ROUND);
             ink.setTextAlign(Paint.Align.CENTER);
@@ -184,7 +189,7 @@ final class OutputNotice {
             } else {
                 label = tv ? "Đang dùng loa TV" : "Đang dùng loa ngoài";
             }
-            setPadding(dp(54), dp(9), dp(preview ? 78 : checked ? 52 : 22), dp(9));
+            setPadding(dp(46), dp(6), dp(preview ? 70 : checked ? 46 : 20), dp(6));
             setText(label);
         }
 
@@ -196,7 +201,7 @@ final class OutputNotice {
             if (withMotion) {
                 setScaleX(fresh ? 0.9f : 0.97f);
                 setScaleY(getScaleX());
-                setTranslationY(fresh ? frame.getPaddingBottom() + dp(52) : dp(3));
+                setTranslationY(fresh ? frame.getPaddingBottom() + Math.max(getHeight(), getMinHeight()) : dp(3));
                 setAlpha(fresh ? 0f : 0.9f);
                 animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f)
                         .setInterpolator(new OvershootInterpolator(0.85f)).setDuration(ENTER_MS).start();
@@ -239,7 +244,9 @@ final class OutputNotice {
             ink.setStyle(Paint.Style.STROKE);
             ink.setStrokeWidth(2f);
             float width = getWidth() / density;
-            canvas.translate(29f, 0);
+            int symbol = canvas.save();
+            canvas.translate(25f, 0);
+            canvas.scale(0.82f, 0.82f);
             if (failed) {
                 canvas.drawCircle(0, 0, 10.5f, ink);
                 canvas.drawLine(0, -5, 0, 1, ink);
@@ -248,9 +255,15 @@ final class OutputNotice {
             } else {
                 drawOutput(canvas);
             }
-            canvas.translate(width - 29f, 0);
-            if (preview) drawSample(canvas);
-            else if (checked) drawCheck(canvas);
+            canvas.restoreToCount(symbol);
+            canvas.translate(width, 0);
+            if (preview) {
+                canvas.scale(0.9f, 0.9f);
+                drawSample(canvas);
+            } else if (checked) {
+                canvas.scale(0.88f, 0.88f);
+                drawCheck(canvas);
+            }
             canvas.restoreToCount(save);
         }
 
@@ -286,7 +299,7 @@ final class OutputNotice {
             if (amount == 0) return;
             canvas.translate(-26, 0);
             ink.setStyle(Paint.Style.FILL);
-            ink.setAlpha(Math.round(40 * amount));
+            ink.setAlpha(Math.round(55 * amount));
             canvas.drawCircle(0, 0, 11, ink);
             ink.setStyle(Paint.Style.STROKE);
             ink.setAlpha(255);
@@ -298,7 +311,7 @@ final class OutputNotice {
 
         private void drawSample(Canvas canvas) {
             ink.setStyle(Paint.Style.FILL);
-            ink.setColor(0x22ffffff);
+            ink.setColor(0x4a242735);
             canvas.drawRoundRect(-65, -12, -13, 12, 12, 12, ink);
             ink.setColor(0xffedf4fb);
             ink.setTextSize(12);

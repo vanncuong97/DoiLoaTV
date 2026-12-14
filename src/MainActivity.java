@@ -165,7 +165,7 @@ public final class MainActivity extends Activity {
             OutputNotice.preview(this,Protocol.CHANGED+(previewTv?Protocol.TV:Protocol.OPTICAL));
             previewTv=!previewTv;
         },this::paintPreview,"Xem mẫu, giữ nguyên loa.");
-        put(page,text("v3.0",13,DIM,false,Gravity.END),857,478,59,41);
+        put(page,text("v3.1",13,DIM,false,Gravity.END),857,478,59,41);
         switchText.setNextFocusUpId(accessState.getId());
         switchText.setNextFocusRightId(rows[Protocol.TOGGLE].getId());
         accessState.setNextFocusLeftId(switchText.getId());

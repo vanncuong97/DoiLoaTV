@@ -20,3 +20,4 @@ local.properties
 .vscode/
 *.apk
 !releases/v3.0/DoiLoaTV-3.0.apk
+!releases/v3.1/DoiLoaTV-3.1.apk
