@@ -1,0 +1,22 @@
+# Build outputs, signing keys, local preferences
+build/
+*.jks
+*.keystore
+*.p12
+*.pem
+*.pk8
+*.key
+*.der
+*.dpapi
+*.idsig
+*.zip
+*.log
+*.wav
+*.class
+*.dex
+local.properties
+.env*
+.idea/
+.vscode/
+*.apk
+!releases/v3.0/DoiLoaTV-3.0.apk

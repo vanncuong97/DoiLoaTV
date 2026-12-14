@@ -1,0 +1,211 @@
+package vn.cuong.doiloa;
+
+import android.content.Context;
+import android.os.Build;
+import android.os.SystemClock;
+import android.util.Log;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+// A single fixed endpoint and a closed set of actions. No command or address is accepted from callers.
+final class LocalAudio {
+    private static final int CNXN=0x4e584e43, AUTH=0x48545541, OPEN=0x4e45504f;
+    private static final int CLSE=0x45534c43, WRTE=0x45545257, OKAY=0x59414b4f;
+    private static final byte[] EMPTY = new byte[0];
+    private static final Pattern RESULT = Pattern.compile("(?m)^DOILOA_RESULT=(0|1|10|11|20)\\r?$");
+    private static final String[] ACTIONS = {"0","1","2","3"};
+    private final Socket socket;
+    private final DataInputStream input;
+    private final OutputStream output;
+    private boolean sentRequest;
+
+    static boolean supported(){
+        return "ladybird".equals(Build.DEVICE) && "MiTV-MOEU0".equals(Build.MODEL)
+                && Build.VERSION.SDK_INT==34;
+    }
+
+    static int run(Context app, int action, boolean authorize) {
+        if (action<0 || action>ACTIONS.length-1 || (authorize && action!=Protocol.STATUS)
+                || !supported()) return Protocol.UNKNOWN;
+        LocalIdentity key;
+        try {
+            key=LocalIdentity.get(authorize);
+            if (key==null) return Protocol.PAIR;
+        } catch(Exception err) {
+            Log.w("DoiLoaLocal","key: "+err.getClass().getSimpleName());
+            return Protocol.KEY_ERROR;
+        }
+        LocalAudio connection=null;
+        try (Socket socket=new Socket()) {
+            socket.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),5555),1300);
+            socket.setTcpNoDelay(true);
+            socket.setSoTimeout(3000);
+            connection=new LocalAudio(socket);
+            if (!connection.authenticate(key,authorize)) return Protocol.PAIR;
+            return connection.audio(app.getApplicationInfo().sourceDir, action);
+        } catch(java.security.GeneralSecurityException err) {
+            Log.w("DoiLoaLocal","sign: "+err.getClass().getSimpleName());
+            return Protocol.KEY_ERROR;
+        } catch(Exception err) {
+            Log.w("DoiLoaLocal","session: "+err.getClass().getSimpleName());
+            // Never repeat a switch if the result was lost after sending the request.
+            return connection!=null && connection.sentRequest ? Protocol.UNKNOWN : Protocol.OFFLINE;
+        }
+    }
+    private LocalAudio(Socket s) throws IOException {
+        socket=s;
+        input=new DataInputStream(s.getInputStream());
+        output=s.getOutputStream();
+    }
+    private static int sum(byte[] bytes) {
+        int n=0;
+        for (byte b:bytes) n+=b&255;
+        return n;
+    }
+    private void send(int cmd, int a, int b, byte[] bytes) throws IOException {
+        ByteBuffer header=ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
+        header.putInt(cmd).putInt(a).putInt(b).putInt(bytes.length).putInt(sum(bytes)).putInt(~cmd);
+        output.write(header.array());
+        output.write(bytes);
+        output.flush();
+    }
+    private static final class Packet {
+        int cmd, a, b;
+        byte[] bytes;
+    }
+    private Packet read() throws IOException {
+        Packet p=new Packet();
+        p.cmd=Integer.reverseBytes(input.readInt());
+        p.a=Integer.reverseBytes(input.readInt());
+        p.b=Integer.reverseBytes(input.readInt());
+        int n=Integer.reverseBytes(input.readInt());
+        int checksum=Integer.reverseBytes(input.readInt());
+        if (Integer.reverseBytes(input.readInt())!=~p.cmd || n<0 || n>4096) throw new IOException("Header");
+        p.bytes=new byte[n];
+        input.readFully(p.bytes);
+        if (checksum!=0 && checksum!=sum(p.bytes)) throw new IOException("Checksum");
+        return p;
+    }
+    private boolean authenticate(LocalIdentity key, boolean authorize) throws Exception {
+        send(CNXN,0x01000000,4096,"host::\0".getBytes(StandardCharsets.US_ASCII));
+        Packet p=read();
+        if (p.cmd!=AUTH || p.a!=1 || p.bytes.length!=20) throw new IOException("Expected secure ADB");
+        send(AUTH,2,0,key.sign(p.bytes));
+        p=read();
+        if (p.cmd==AUTH && p.a==1 && p.bytes.length==20) {
+            // Only the explicit setup action may show Android's authorization dialog.
+            if (!authorize) return false;
+            socket.setSoTimeout(90000);
+            send(AUTH,3,0,key.publicMessage());
+            p=read();
+        }
+        if(p.cmd!=CNXN) return false;
+        return new String(p.bytes,StandardCharsets.UTF_8).startsWith("device::");
+    }
+
+    /** One bounded read and at most one conditional stop over the same local connection.
+     *  Nothing here requests new ADB permission, accepts shell text, or retries a stop. */
+    static final class VoiceLink implements java.io.Closeable {
+        private volatile Socket link;
+        private volatile boolean cancelled;
+        private LocalAudio channel;
+        private FinalQuery result;
+        private final long opened=SystemClock.elapsedRealtime();
+
+        FinalQuery readFinal(int uid,long since) throws Exception {
+            if(cancelled || channel!=null || !supported())return null;
+            LocalIdentity key=LocalIdentity.get(false);
+            if(key==null || cancelled)return null;
+            Socket s=new Socket();
+            link=s;
+            if(cancelled){s.close();return null;}
+            s.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),5555),800);
+            s.setTcpNoDelay(true);
+            s.setSoTimeout(1400);
+            channel=new LocalAudio(s);
+            if(!channel.authenticate(key,false) || cancelled)return null;
+            String reply=channel.exchange(2,FinalQuery.request(uid,since),opened+FinalQuery.MAX_PENDING);
+            result=FinalQuery.read(reply,since,System.currentTimeMillis());
+            return result;
+        }
+        long elapsed(){return SystemClock.elapsedRealtime()-opened;}
+        boolean stopOnce(FinalQuery verified,long checked) throws Exception {
+            if(cancelled || result==null || result!=verified || channel==null)return false;
+            result=null;
+            long age=SystemClock.elapsedRealtime()-checked;
+            if(age<0 || age>120 || !verified.valid(System.currentTimeMillis(),elapsed()))return false;
+            String reply=channel.exchange(3,verified.stopRequest(),SystemClock.elapsedRealtime()+1800);
+            return reply.trim().equals("DOILOA_STOP_OK");
+        }
+        @Override public void close(){
+            cancelled=true;
+            Socket s=link;
+            if(s!=null)try{s.close();}catch(IOException ignored){}
+        }
+    }
+
+    private String exchange(int id,String fixed,long deadline) throws Exception {
+        if(SystemClock.elapsedRealtime()>=deadline)throw new IOException("Expired");
+        send(OPEN,id,0,("shell:"+fixed+"\0").getBytes(StandardCharsets.US_ASCII));
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        int remote=0;
+        for(int i=0;i<32;i++){
+            long left=deadline-SystemClock.elapsedRealtime();
+            if(left<=0)break;
+            socket.setSoTimeout((int)Math.min(left,4000));
+            Packet p=read();
+            if(p.b!=id)break;
+            if(remote==0 && p.cmd==OKAY && p.a!=0){remote=p.a;continue;}
+            if(remote==0 || p.a!=remote)break;
+            if(p.cmd==WRTE && data.size()+p.bytes.length<=2048){
+                data.write(p.bytes);send(OKAY,id,remote,EMPTY);
+            }else if(p.cmd==CLSE){
+                send(CLSE,id,remote,EMPTY);
+                return data.toString("UTF-8");
+            }else break;
+        }
+        throw new IOException("Incomplete response");
+    }
+    private int audio(String apk, int action) throws Exception {
+        if(!apk.matches("/data/app/(?:[A-Za-z0-9_~+=.-]+/)?vn\\.cuong\\.doiloa-[A-Za-z0-9_=.-]+/base\\.apk"))
+            throw new IOException("Unexpected install location");
+        String message="shell:CLASSPATH='"+apk+"' /system/bin/app_process /system/bin vn.cuong.doiloa.Once "+ACTIONS[action]+"\0";
+        socket.setSoTimeout(8500);
+        sentRequest=true;
+        send(OPEN,1,0,message.getBytes(StandardCharsets.US_ASCII));
+        int remote=0;
+        ByteArrayOutputStream result=new ByteArrayOutputStream();
+        long stop=SystemClock.elapsedRealtime()+9000;
+        for(int i=0; i<48 && SystemClock.elapsedRealtime()<stop; i++) {
+            Packet p=read();
+            if (p.b!=1) break;
+            if (p.cmd==OKAY && remote==0 && p.a!=0) {remote=p.a;continue;}
+            if (remote==0 || p.a!=remote) break;
+            if (p.cmd==WRTE && result.size()+p.bytes.length<=16384) {
+                result.write(p.bytes);
+                send(OKAY,1,remote,EMPTY);
+            } else if (p.cmd==CLSE) {
+                try { send(CLSE,1,remote,EMPTY); } catch (IOException closed) {}
+                Matcher match=RESULT.matcher(result.toString("UTF-8"));
+                if (!match.find()) break;
+                int code=Integer.parseInt(match.group(1));
+                if (code==10 || code==11) {
+                    if (action!=Protocol.TOGGLE && action!=code-Protocol.CHANGED) break;
+                }
+                return code;
+            } else break;
+        }
+        Log.w("DoiLoaLocal","No confirmed audio result");
+        return Protocol.UNKNOWN;
+    }
+}
