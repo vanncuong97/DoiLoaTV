@@ -17,7 +17,7 @@ public final class ControlReceiver extends BroadcastReceiver {
         PendingResult reply = goAsync();
         AudioControl.request(context, action, result -> {
             reply.setResultCode(result);
-            String state = (result==Protocol.OFFLINE || result==Protocol.KEY_ERROR || result==Protocol.PAIR
+            String state = (result==Protocol.UNKNOWN?"UNVERIFIED":result==Protocol.OFFLINE || result==Protocol.KEY_ERROR || result==Protocol.PAIR
                     || result==Protocol.BUSY ? "OFFLINE" : "CONNECTED") + " via=" + AudioControl.via
                     + " local=" + AudioControl.lastLocal + " pending=" + AudioControl.pairing;
             if (action == Protocol.STATUS) {

@@ -66,13 +66,20 @@ final class AudioControl {
         });
     }
 
+    static void probe(Callback callback){
+        WORKER.execute(()->{
+            int result=(pairing || SWITCHING.get())?Protocol.BUSY:LocalAudio.probe();
+            MAIN.post(()->callback.done(result));
+        });
+    }
+
     private static boolean unavailable(int result) {
         return result == Protocol.OFFLINE || result == Protocol.PAIR || result == Protocol.KEY_ERROR;
     }
     private static int local(Context app, int action, boolean authorize) {
         int result = LocalAudio.run(app,action,authorize);
         lastLocal = result;
-        via = unavailable(result) ? "OFFLINE" : "LOCAL";
+        via = unavailable(result) ? "OFFLINE" : result==Protocol.UNKNOWN ? "UNVERIFIED" : "LOCAL";
         return result;
     }
 
@@ -97,7 +104,7 @@ final class AudioControl {
     private static void play(Context app,int result,boolean settled){
         boolean tone=Chime.enabled(app);
         if(tone)Chime.playStatus(app,result);
-        if(GoogleReader.enabled(app))GoogleReader.say(app,result,false,tone?760:settled?0:300);
+        if(GoogleReader.enabled(app))GoogleReader.say(app,result,tone?760:settled?0:300);
     }
     private static void whenQuiet(Context app,int result,VoiceService service,VoiceFeedback receipt,long ticket){
         if(service!=VoiceService.active || ticket!=generation){service.dropped++;return;}

@@ -79,42 +79,17 @@ public final class VoiceService extends AccessibilityService {
     static VoiceService active;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final VoiceGate gate=new VoiceGate();
-    private final Runnable verify=this::confirm;
     private int window=-1;
     private long lastMic=-60000, lastStart=-60000, lastSeen=-60000;
     private boolean micPending, wasEmpty=true;
     // Anonymous counters, memory only. No event, node, recognized text or audio is retained.
     private int events, fields, commands, requests, noSource, windows, speech, mic, misses;
     private int checks, rejected, closed, revived, errors, emptyCount, textEvents, ok, lastResult=-1;
-    private long checkAt;
-    private int dismissed, back, skipped, notVisible, remaining;
+    private int notVisible, remaining;
     private String plateState="none";
-    private long closeDelay, eventLag, firstScan, verifyLag, finalScan;
-    private int merged;
-    private boolean early, newQuery, selective;
+    private long closeDelay, eventLag, firstScan;
+    private boolean newQuery;
     int deferred, dropped;
-    private int held, editing, unreported;
-    private long lastCheck=-1000;
-    private int recentInput=-1;
-    static boolean earlyEnabled(Context context){
-        return context.getSharedPreferences("voice",MODE_PRIVATE).getBoolean("closeGoogle",true);
-    }
-    static int mode(Context c){
-        if(!earlyEnabled(c))return 2;
-        return c.getSharedPreferences("voice",MODE_PRIVATE).getBoolean("matchFinal",true)?0:1;
-    }
-    static void setMode(Context c,int value){
-        if(value<0 || value>2)return;
-        c.getSharedPreferences("voice",MODE_PRIVATE).edit().putBoolean("closeGoogle",value!=2)
-                .putBoolean("matchFinal",value==0).apply();
-        if(active!=null){active.cancel();active.configureEarly();}
-    }
-    private void configureEarly(){
-        int value=mode(this);
-        early=value!=2;
-        selective=value==0;
-        gate.earlyClose(early);
-    }
     static String state(){
         VoiceService s=active;
         if(s==null || !s.listening)return "off";
@@ -123,12 +98,10 @@ public final class VoiceService extends AccessibilityService {
                 " noSource="+s.noSource+" misses="+s.misses+" rechecks="+s.checks+
                 " revised="+s.rejected+" closed="+s.closed+" fresh="+s.revived+" errors="+s.errors+
                 " empty="+s.emptyCount+" text="+s.textEvents+" changed="+s.ok+" last="+s.lastResult+
-                " early="+s.early+" dismiss="+s.dismissed+" back="+s.back+" skip="+s.skipped+
                 " plate="+s.plateState+" ms="+s.closeDelay+" gone="+s.notVisible+" remaining="+s.remaining+
-                " hold="+s.held+" editing="+s.editing+" unknown="+s.unreported+
                 " waitAudio="+s.deferred+" dropAudio="+s.dropped+
-                " lag="+s.eventLag+" scan="+s.firstScan+" check="+s.verifyLag+" confirm="+s.finalScan+" merged="+s.merged+
-                " selective="+s.selective+" watch="+s.watches+" verified="+s.confirmed+
+                " lag="+s.eventLag+" scan="+s.firstScan+
+                " selective=true watch="+s.watches+" verified="+s.confirmed+
                 " missed="+s.missed+" invalid="+s.invalid+" stops="+s.stopped+
                 " stopFault="+s.stopFault+" stopLag="+s.stopLag;
     }
@@ -170,7 +143,7 @@ public final class VoiceService extends AccessibilityService {
         notice=new OutputNotice(this);
         buttons=new Buttons(this);
         configureInput();
-        configureEarly();
+        gate.earlyClose(true);
         try{
             android.content.pm.ApplicationInfo google=getPackageManager().getApplicationInfo(GOOGLE,0);
             if((google.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0)googleUid=google.uid;
@@ -197,7 +170,7 @@ public final class VoiceService extends AccessibilityService {
         if(old!=null)old.close();
     }
     private void waitForFinal(long now){
-        if(!selective || gate.pending()==NONE || gate.done() || attempted || pending!=null)return;
+        if(gate.pending()==NONE || gate.done() || attempted || pending!=null)return;
         if(active!=this || !gate.live(now,window) || AudioControl.pairing)return;
         attempted=true;
         if(googleUid<10000 || googleUid>=100000){
@@ -227,7 +200,7 @@ public final class VoiceService extends AccessibilityService {
                 missed++;plateState=ioError?"unavailable":"notFinal";return;
             }
             long start=SystemClock.uptimeMillis();
-            if(!selective || active!=this || window!=id || !gate.live(start,id)
+            if(active!=this || window!=id || !gate.live(start,id)
                 || gate.done() || gate.pending()==NONE || AudioControl.pairing
                 || (screen!=null && screen.recording())
                 || !answer.valid(System.currentTimeMillis(),link.elapsed())){
@@ -286,7 +259,6 @@ public final class VoiceService extends AccessibilityService {
     }
     private void cancel(){
         cancelLink();
-        main.removeCallbacks(verify);checkAt=0;
         gate.reset();
     }
     private void stopListening(){
@@ -329,22 +301,11 @@ public final class VoiceService extends AccessibilityService {
                 && !n.isEditable() && !n.isPassword() && !n.isAccessibilityDataSensitive();
     }
     private void begin(long now,int id,boolean speech) {
-        main.removeCallbacks(verify);checkAt=0;window=id;lastStart=now;micPending=false;
+        window=id;lastStart=now;micPending=false;
         cancelLink();attempted=false;
         gate.start(now,id,speech);
         newQuery=true;
-        lastCheck=-1000;
         if(speech)AudioControl.hush();
-    }
-    private void schedule(long now) {
-        if(selective){waitForFinal(now);return;}
-        long remaining=gate.delay(now);
-        if(remaining<0){main.removeCallbacks(verify);checkAt=0;return;}
-        // Read again before the short-lived Google window goes away. Events cannot starve this check.
-        long at=now+Math.max(8,Math.min(gate.held()?110:early?55:90,remaining));
-        if(checkAt>0 && checkAt<=at)return;
-        main.removeCallbacks(verify);
-        checkAt=at;main.postAtTime(verify,at);
     }
     private static CharSequence currentText(AccessibilityNodeInfo n){
         CharSequence t=n.getText();
@@ -358,19 +319,6 @@ public final class VoiceService extends AccessibilityService {
         }
         return false;
     }
-    private void checkInput(long now,CharSequence text,boolean recheck){
-        if(!early || selective || gate.pending()==NONE)return;
-        long time=SystemClock.uptimeMillis();
-        if(recheck || time-lastCheck>=60){
-            recentInput=VoiceAudio.recognition(this);
-            lastCheck=time;
-            if(recentInput==1)held++;
-            else if(recentInput<0)unreported++;
-        }
-        boolean partial=composing(text);
-        if(partial)editing++;
-        gate.input(now,recentInput,partial,VoiceCommands.unfinished(text));
-    }
     boolean assistantBusy(){
         if(!listening)return false;
         // Only queried after a voice command, never for media playback or a remote shortcut.
@@ -379,14 +327,6 @@ public final class VoiceService extends AccessibilityService {
             AccessibilityNodeInfo root=getRootInActiveWindow(0);
             return google(root,window) && (named(root,"user_query")!=null || resultVisible(root));
         }catch(RuntimeException ignored){return false;}
-    }
-    private void gone(long now) {
-        if(gate.pending()==NONE)return;
-        closed++;
-        if(selective){cancel();return;}
-        int action=gate.takeOnClose(now,window);
-        if(action!=NONE)dispatch(action,null,null);
-        else cancel();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if(active!=this || !listening || event==null || event.getPackageName()==null
@@ -408,18 +348,10 @@ public final class VoiceService extends AccessibilityService {
                 wasEmpty=true;
             }
             if((flags&AccessibilityEvent.SPEECH_STATE_LISTENING_END)!=0 &&
-                    (eventId<0 || eventId==window)) {gate.endSpeech();schedule(now);}
+                    (eventId<0 || eventId==window)) {gate.endSpeech();waitForFinal(now);}
             return;
         }
         if(eventId<0)return;
-        // A pending check always rereads the current field, including any revision.
-        // Don't queue duplicate tree scans ahead of it for the same content update.
-        if(early && eventId==window && kind==AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                && !micPending && gate.pending()!=NONE && checkAt>0 && checkAt-now<=65){
-            merged++;
-            if(now>=checkAt){main.removeCallbacks(verify);confirm();}
-            return;
-        }
         boolean changed=false;
         if(kind==AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED){
             AccessibilityNodeInfo source=event.getSource();
@@ -440,7 +372,7 @@ public final class VoiceService extends AccessibilityService {
             wasEmpty=true;
             if(gate.pending()!=NONE){
                 if(named(root,"keyboard_input")!=null)cancel();
-                else gone(now);
+                else {closed++;cancel();}
             }
             return;
         }
@@ -468,45 +400,10 @@ public final class VoiceService extends AccessibilityService {
         }
         if(gate.pending()!=NONE && action!=gate.pending()){
             rejected++;
-            if(selective && action==NONE){cancel();return;}
+            if(action==NONE){cancel();return;}
         }
-        gate.sample(now,eventId,action,action!=NONE && (!early || action==Protocol.TOGGLE) && resultVisible(root));
-        checkInput(now,text,false);
-        schedule(now);
-    }
-    private void confirm(){
-        checkAt=0;
-        if(selective)return;
-        try {
-            long now=SystemClock.uptimeMillis();
-            if(active!=this || !gate.live(now,window) || gate.pending()==NONE || AudioControl.pairing
-                    || (screen!=null && screen.recording())){cancel();return;}
-            checks++;
-            verifyLag=gate.stableFor(now);
-            AccessibilityNodeInfo root=getRootInActiveWindow(0);
-            if(!google(root,window)){
-                if(root!=null && GOOGLE.contentEquals(root.getPackageName()==null?"":root.getPackageName()))cancel();
-                else gone(now);
-                return;
-            }
-            if(named(root,"keyboard_input")!=null){cancel();return;}
-            AccessibilityNodeInfo n=named(root,"user_query");
-            if(n==null || !n.refresh()){gone(now);return;}
-            if(!eligible(n,window)){cancel();return;}
-            CharSequence text=currentText(n);
-            int reread=VoiceCommands.parse(text);
-            if(reread!=gate.pending()){
-                rejected++;
-                if(reread!=NONE)commands++;
-            }
-            if(early && reread==gate.pending())now=SystemClock.uptimeMillis();
-            gate.sample(now,window,reread,reread!=NONE && (!early || reread==Protocol.TOGGLE) && resultVisible(root));
-            checkInput(now,text,true);
-            if(gate.delay(now)!=0){schedule(now);return;}
-            finalScan=gate.stableFor(SystemClock.uptimeMillis())-verifyLag;
-            int action=gate.take(now,window,reread);
-            if(action!=NONE)dispatch(action,root,n);
-        } catch(RuntimeException gone){errors++;cancel();}
+        gate.sample(now,eventId,action,action==Protocol.TOGGLE && resultVisible(root));
+        waitForFinal(now);
     }
     private void observeClose(int id){
         // Diagnostic only. No delayed key, attempt, or second dismiss.
@@ -518,51 +415,6 @@ public final class VoiceService extends AccessibilityService {
                 else notVisible++;
             }catch(RuntimeException ignored){}
         },380);
-    }
-    private void closeGoogle(int action,AccessibilityNodeInfo root,AccessibilityNodeInfo field){
-        closeDelay=gate.stableFor(SystemClock.uptimeMillis());
-        if(root==null){plateState="closed";return;}
-        if(!early){plateState="off";return;}
-        plateState="changed";
-        if(active!=this || !google(root,window) || !gate.done())return;
-        // confirm() just refreshed the exact non-editable user_query of this Google window.
-        // Avoid doing another tree search while the Assistant response is starting.
-        boolean voiceUi=google(field,window) && QUERY.equals(field.getViewIdResourceName());
-        if(!voiceUi){skipped++;plateState="noPlate";return;}
-        if(root.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS)){
-            if(root.performAction(AccessibilityNodeInfo.ACTION_DISMISS)){
-                dismissed++;plateState="dismiss";observeClose(window);return;
-            }
-            skipped++;plateState="declined";return;
-        }
-        // Never queue Back. Check the same query, active system window and input focus immediately.
-        long checkStart=SystemClock.uptimeMillis();
-        AccessibilityNodeInfo current=getRootInActiveWindow(0);
-        if(!google(current,window) || !field.refresh() || !google(field,window) ||
-                !field.isVisibleToUser() || field.isPassword() || field.isEditable() ||
-                field.isAccessibilityDataSensitive() || !QUERY.equals(field.getViewIdResourceName())){
-            skipped++;return;
-        }
-        CharSequence finalText=currentText(field);
-        if(composing(finalText)){skipped++;plateState="editing";return;}
-        int verified=VoiceCommands.parse(finalText);
-        AccessibilityWindowInfo w=field.getWindow();
-        if(w==null){skipped++;plateState="noWindow";return;}
-        long now=SystemClock.uptimeMillis();
-        closeDelay=gate.stableFor(now);
-        if(!PlateGuard.allow(action,verified,window,w.getId(),voiceUi,w.isActive(),w.isFocused(),
-                w.getType()==AccessibilityWindowInfo.TYPE_SYSTEM,now-checkStart,closeDelay)){
-            skipped++;plateState="guard"+w.getType()+"-"+(w.isActive()?1:0)+(w.isFocused()?1:0)+"-"+(now-checkStart);return;
-        }
-        if(performGlobalAction(GLOBAL_ACTION_BACK)){
-            back++;plateState="back";observeClose(window);
-        }else {skipped++;plateState="backDenied";}
-    }
-    private void dispatch(int action,AccessibilityNodeInfo root,AccessibilityNodeInfo field){
-        requests++;
-        main.removeCallbacks(verify);checkAt=0;
-        try{closeGoogle(action,root,field);}catch(RuntimeException ignored){skipped++;plateState="lost";}
-        route(action);
     }
     private void route(int action){
         AudioControl.requestVoice(this,action,result->{

@@ -37,6 +37,14 @@ final class LocalAudio {
     static int run(Context app, int action, boolean authorize) {
         if (action<0 || action>ACTIONS.length-1 || (authorize && action!=Protocol.STATUS)
                 || !supported()) return Protocol.UNKNOWN;
+        return session(app,action,authorize,false);
+    }
+
+    // A foreground health check authenticates only. It cannot start a shell or show a key prompt.
+    static int probe(){
+        return supported()?session(null,Protocol.STATUS,false,true):Protocol.UNKNOWN;
+    }
+    private static int session(Context app, int action, boolean authorize, boolean probeOnly){
         LocalIdentity key;
         try {
             key=LocalIdentity.get(authorize);
@@ -49,9 +57,10 @@ final class LocalAudio {
         try (Socket socket=new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),5555),1300);
             socket.setTcpNoDelay(true);
-            socket.setSoTimeout(3000);
+            socket.setSoTimeout(probeOnly?1200:3000);
             connection=new LocalAudio(socket);
             if (!connection.authenticate(key,authorize)) return Protocol.PAIR;
+            if(probeOnly)return Protocol.LINK_READY;
             return connection.audio(app.getApplicationInfo().sourceDir, action);
         } catch(java.security.GeneralSecurityException err) {
             Log.w("DoiLoaLocal","sign: "+err.getClass().getSimpleName());

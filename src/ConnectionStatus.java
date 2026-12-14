@@ -1,0 +1,36 @@
+package vn.cuong.doiloa;
+
+/** A bound service and a verified, on-demand ADB link are independent. */
+enum ConnectionStatus {
+    ACTIVE("Hoạt động", true), CONNECTED("Đã kết nối", true),
+    CONNECTING("Đang kết nối"), CONFIRM("Chờ xác nhận"),
+    DISABLED("Chưa bật"), LOST("Mất kết nối"), OFFLINE("Chưa kết nối"),
+    PAIR("Cần cấp quyền"), KEY_ERROR("Lỗi khóa"), UNVERIFIED("Chưa xác minh"),
+    UNSUPPORTED("TV chưa hỗ trợ");
+
+    final String label;
+    final boolean ready;
+    ConnectionStatus(String label){this(label,false);}
+    ConnectionStatus(String label, boolean ready){this.label=label;this.ready=ready;}
+    boolean pending(){return this==CONNECTING || this==CONFIRM;}
+
+    static ConnectionStatus accessibility(boolean bound, boolean enabled, long bindAgeMs){
+        if(bound)return ACTIVE;
+        if(!enabled)return DISABLED;
+        return bindAgeMs<6000?CONNECTING:LOST;
+    }
+    static ConnectionStatus adb(boolean supported, boolean pairing, boolean connecting, int result){
+        if(!supported)return UNSUPPORTED;
+        if(pairing)return CONFIRM;
+        if(connecting)return CONNECTING;
+        switch(result){
+            case Protocol.TV: case Protocol.OPTICAL:
+            case Protocol.CHANGED: case Protocol.CHANGED+Protocol.OPTICAL:
+            case Protocol.LINK_READY:return CONNECTED;
+            case Protocol.PAIR:return PAIR;
+            case Protocol.KEY_ERROR:return KEY_ERROR;
+            case Protocol.OFFLINE:return OFFLINE;
+            default:return UNVERIFIED;
+        }
+    }
+}

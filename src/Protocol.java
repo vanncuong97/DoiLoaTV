@@ -11,4 +11,5 @@ final class Protocol {
     static final int PAIR = 23;
     static final int KEY_ERROR = 24;
     static final int BUSY = 22;
+    static final int LINK_READY = 25; // Internal authentication probe only.
 }

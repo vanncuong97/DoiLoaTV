@@ -1,7 +1,6 @@
 package vn.cuong.doiloa;
 
 import android.animation.ValueAnimator;
-import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -12,9 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewGroupOverlay;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import android.view.animation.AccelerateInterpolator;
@@ -24,7 +21,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import java.lang.ref.WeakReference;
 
-/** One non-interactive status pill, either over the movie or inside the preview activity. */
+/** One non-interactive status pill, over the movie. */
 final class OutputNotice {
     final VoiceService owner;
     private final WindowManager windows;
@@ -43,7 +40,7 @@ final class OutputNotice {
             boolean fresh = live == null;
             if (fresh) {
                 int height = owner.getResources().getDisplayMetrics().heightPixels;
-                live = new Pill(owner, height, false);
+                live = new Pill(owner, height);
             }
             live.bind(result);
             if (fresh) {
@@ -79,25 +76,6 @@ final class OutputNotice {
         }
     }
 
-    static void preview(Activity activity, int result) {
-        if (activity.isFinishing() || activity.isDestroyed()) return;
-        ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
-        int width = decor.getWidth();
-        int height = decor.getHeight();
-        if (width == 0 || height == 0) return;
-        dismissOther(null);
-        ViewGroupOverlay overlay = decor.getOverlay();
-        Pill pill = new Pill(activity, height, true);
-        pill.bind(result);
-        FrameLayout frame = pill.frame;
-        frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST));
-        int left = (width - frame.getMeasuredWidth()) / 2;
-        frame.layout(left, height - frame.getMeasuredHeight(), left + frame.getMeasuredWidth(), height);
-        overlay.add(frame);
-        pill.present(true, () -> overlay.remove(frame));
-    }
-
     private static void dismissOther(Pill keep) {
         Pill old = visible.get();
         if (old == null || old == keep) return;
@@ -118,7 +96,6 @@ final class OutputNotice {
         private static final int AMBER = 0xffffc669;
         private static final int CORAL = 0xffff9286;
         private final float density;
-        private final boolean preview;
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path shape = new Path();
         private final ValueAnimator motion = ValueAnimator.ofFloat(0f, 1f);
@@ -131,9 +108,8 @@ final class OutputNotice {
         private int accent;
         private float progress;
 
-        Pill(Context context, int screenHeight, boolean preview) {
+        Pill(Context context, int screenHeight) {
             super(context);
-            this.preview = preview;
             density = getResources().getDisplayMetrics().density;
             // Give the shadow and entrance room inside the overlay's clipped window.
             frame = new FrameLayout(context);
@@ -151,7 +127,7 @@ final class OutputNotice {
             setIncludeFontPadding(false);
             setFocusable(false);
             setClickable(false);
-            setImportantForAccessibility(preview ? IMPORTANT_FOR_ACCESSIBILITY_NO : IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             GradientDrawable panel = new GradientDrawable();
             panel.setColor(SURFACE);
             panel.setCornerRadius(dp(64));
@@ -159,8 +135,6 @@ final class OutputNotice {
             setElevation(dp(2));
             ink.setStrokeCap(Paint.Cap.ROUND);
             ink.setStrokeJoin(Paint.Join.ROUND);
-            ink.setTextAlign(Paint.Align.CENTER);
-            ink.setTypeface(getTypeface());
             motion.setInterpolator(new LinearInterpolator());
             motion.setDuration(1450);
             motion.addUpdateListener(animation -> {
@@ -175,21 +149,20 @@ final class OutputNotice {
 
         void bind(int result) {
             stop();
-            boolean changed = result == Protocol.CHANGED || result == Protocol.CHANGED + Protocol.OPTICAL;
+            checked = result == Protocol.CHANGED || result == Protocol.CHANGED + Protocol.OPTICAL;
             tv = result == Protocol.TV || result == Protocol.CHANGED;
-            failed = !changed && result != Protocol.TV && result != Protocol.OPTICAL;
-            checked = changed && !preview;
+            failed = !checked && result != Protocol.TV && result != Protocol.OPTICAL;
             accent = MINT;
             String label;
             if (failed) {
                 accent = result == Protocol.OFFLINE || result == Protocol.KEY_ERROR ? CORAL : AMBER;
                 label = Feedback.text(result);
-            } else if (changed) {
+            } else if (checked) {
                 label = tv ? "Loa TV" : "Loa ngoài";
             } else {
                 label = tv ? "Đang dùng loa TV" : "Đang dùng loa ngoài";
             }
-            setPadding(dp(46), dp(6), dp(preview ? 70 : checked ? 46 : 20), dp(6));
+            setPadding(dp(46), dp(6), dp(checked ? 46 : 20), dp(6));
             setText(label);
         }
 
@@ -257,10 +230,7 @@ final class OutputNotice {
             }
             canvas.restoreToCount(symbol);
             canvas.translate(width, 0);
-            if (preview) {
-                canvas.scale(0.9f, 0.9f);
-                drawSample(canvas);
-            } else if (checked) {
+            if (checked) {
                 canvas.scale(0.88f, 0.88f);
                 drawCheck(canvas);
             }
@@ -307,15 +277,6 @@ final class OutputNotice {
             canvas.drawLine(-5, 0, -5 + first * 3.5f, first * 3.5f, ink);
             float second = (amount * 3 - 1) / 2;
             if (second > 0) canvas.drawLine(-1.5f, 3.5f, -1.5f + second * 7, 3.5f - second * 7, ink);
-        }
-
-        private void drawSample(Canvas canvas) {
-            ink.setStyle(Paint.Style.FILL);
-            ink.setColor(0x4a242735);
-            canvas.drawRoundRect(-65, -12, -13, 12, 12, 12, ink);
-            ink.setColor(0xffedf4fb);
-            ink.setTextSize(12);
-            canvas.drawText("MẪU", -39, 4.5f, ink);
         }
     }
 }
