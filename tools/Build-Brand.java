@@ -49,20 +49,21 @@ class BuildBrand {
         g.setPaint(new GradientPaint(60, 270, new Color(0x2650dece, true),
                 512, 270, CLEAR));
         for (int radius : new int[]{171, 211, 254, 300, 349, 401, 456}) {
-            g.draw(new Ellipse2D.Float(222 - radius, 270 - radius, 2 * radius, 2 * radius));
+            g.draw(new Ellipse2D.Float(247 - radius, 270 - radius, 2 * radius, 2 * radius));
         }
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        g.drawImage(icon, 102, 150, 240, 240, null);
+        g.drawImage(icon, 107, 130, 280, 280, null);
 
-        Font font = new Font("Segoe UI", Font.BOLD, 150);
-        TextLayout title = new TextLayout("Đổi loa", font, g.getFontRenderContext());
-        Shape letters = title.getOutline(null);
-        Rectangle2D bounds = letters.getBounds2D();
-        double factor = 457 / bounds.getWidth();
-        g.translate(401, 268);
-        g.scale(factor, factor);
-        g.translate(-bounds.getX(), -bounds.getCenterY());
+        // Keep both words at the same optical size on a small TV launcher tile.
+        Font font = new Font("Segoe UI", Font.BOLD, 128);
         g.setColor(new Color(0xf4f9ff));
-        g.fill(letters);
+        drawWord(g, font, "Audio", 453, 208);
+        drawWord(g, font, "Switch", 453, 332);
+    }
+
+    private static void drawWord(Graphics2D g, Font font, String word, int left, int centerY) {
+        TextLayout title = new TextLayout(word, font, g.getFontRenderContext());
+        Rectangle2D bounds = title.getBounds();
+        title.draw(g, (float)(left - bounds.getX()), (float)(centerY - bounds.getCenterY()));
     }
 }

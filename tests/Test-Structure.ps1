@@ -1,4 +1,4 @@
-# Read-only checks on the 3.3 Android source tree. No SDK or device needed.
+# Read-only checks on the 3.4 Android source tree. No SDK or device needed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 [xml]$manifest = Get-Content -LiteralPath "$root\AndroidManifest.xml" -Raw -Encoding UTF8
@@ -13,7 +13,13 @@ function Assert-ManifestCount([string]$Path, [int]$Expected) {
     }
 }
 
-Assert-ManifestCount "/manifest[@package='vn.cuong.doiloa' and @a:versionName='3.3']" 1
+Assert-ManifestCount "/manifest[@package='vn.cuong.doiloa' and @a:versionName='3.4']" 1
+Assert-ManifestCount "/manifest/application[@a:label='@string/app']" 1
+Assert-ManifestCount "/manifest/application/service[@a:name='.VoiceService' and @a:label='@string/app']" 1
+[xml]$strings = Get-Content -LiteralPath "$root\res\values\strings.xml" -Raw -Encoding UTF8
+if ($strings.SelectSingleNode("/resources/string[@name='app']").InnerText -cne 'Audio Switch') {
+    throw 'Launcher and accessibility service must share the Audio Switch name.'
+}
 Assert-ManifestCount '/manifest/application/service' 1
 $service = "/manifest/application/service[@a:name='.VoiceService' and @a:exported='true' and @a:permission='android.permission.BIND_ACCESSIBILITY_SERVICE']"
 Assert-ManifestCount "$service/intent-filter/action[@a:name='android.accessibilityservice.AccessibilityService']" 1
@@ -80,4 +86,4 @@ function Assert-ImageSize([string]$Name, [int]$Width, [int]$Height) {
 }
 Assert-ImageSize 'banner' 960 540
 Assert-ImageSize 'icon' 512 512
-Write-Output 'Structure 3.3 passed: VoiceService, visibility, permissions, receiver, resources, banner and icon.'
+Write-Output 'Structure 3.4 passed: VoiceService, visibility, permissions, receiver, resources, banner and icon.'

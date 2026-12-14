@@ -106,12 +106,12 @@ public final class MainActivity extends Activity {
         ImageView logo=put(page,new ImageView(this),44,24,47,47);
         logo.setImageResource(R.drawable.icon);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        put(page,text("Đổi loa",26,WHITE,true,Gravity.START),103,22,200,48);
+        put(page,text(getString(R.string.app),26,WHITE,true,Gravity.START),103,22,286,48);
         accessState=put(page,center("Trợ năng",14,WHITE,true),413,27,244,40);
         connection=put(page,center("ADB nội bộ",14,WHITE,true),669,27,247,40);
         action(accessState,v->{
             try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-            catch(android.content.ActivityNotFoundException e){showHint("Mở Cài đặt › Hệ thống › Trợ năng › Đổi loa.",WARM);}
+            catch(android.content.ActivityNotFoundException e){showHint("Mở Cài đặt › Hệ thống › Trợ năng › "+getString(R.string.app)+".",WARM);}
         },this::paintStatus,"Mở Trợ năng để quản lý quyền nhận phím remote và lệnh giọng nói.");
         action(connection,v->showSetup(),this::paintStatus,"Quản lý kết nối ADB và khóa của TV này.");
 
@@ -161,7 +161,7 @@ public final class MainActivity extends Activity {
         footerIcon.setBackground(box(0x05ffffff,6,0xff587084,1));
         hint=put(page,text(TIP,13.5f,SUB,false,Gravity.START),91,476,747,45);
         hint.setSingleLine(false);hint.setMaxLines(2);
-        put(page,text("v3.3",13,DIM,false,Gravity.END),857,478,59,41);
+        put(page,text("v3.4",13,DIM,false,Gravity.END),857,478,59,41);
         switchText.setNextFocusUpId(accessState.getId());
         switchText.setNextFocusRightId(rows[Protocol.TOGGLE].getId());
         accessState.setNextFocusLeftId(switchText.getId());
@@ -302,7 +302,7 @@ public final class MainActivity extends Activity {
         VoiceService.enable(this,on);
         paintVoice();
         if(!on)showHint("Đã tắt lệnh nói. Phím remote và phần đọc thông báo vẫn hoạt động độc lập.",SUB);
-        else if(!VoiceService.connected())showHint("Đã bật lệnh nói. Chọn Trợ năng ở phía trên để cho phép Đổi loa.",WARM);
+        else if(!VoiceService.connected())showHint("Đã bật lệnh nói. Chọn Trợ năng ở phía trên để cho phép "+getString(R.string.app)+".",WARM);
         else if(!adbStatus().ready)showHint("Đã bật lệnh nói. Kiểm tra kết nối ADB nội bộ để dùng micro.",WARM);
         else showHint("Đã bật lệnh nói. Bấm micro Google rồi nói “Loa TV”, “Loa ngoài” hoặc “Đổi loa”.",MINT);
     }
@@ -457,7 +457,7 @@ public final class MainActivity extends Activity {
     void refreshService() {
         paintStatus();
         if (!recording()) showHint(VoiceService.connected() ? TIP :
-                "Bật Trợ năng cho Đổi loa để dùng phím tắt trong ứng dụng khác.",SUB);
+                "Bật Trợ năng cho "+getString(R.string.app)+" để dùng phím tắt trong ứng dụng khác.",SUB);
     }
     private void beginCapture(int action) {
         if(running || AudioControl.pairing) return;
@@ -526,13 +526,13 @@ public final class MainActivity extends Activity {
     private void showSetup() {
         if(!LocalAudio.supported()){showDeviceInfo();return;}
         if (running || AudioControl.pairing) return;
-        showHint("Đang kiểm tra khóa riêng của Đổi loa…", SUB);
+        showHint("Đang kiểm tra khóa riêng của "+getString(R.string.app)+"…", SUB);
         AudioControl.inspect(fp -> {
             if (isDestroyed() || isFinishing() || VoiceService.screen != this) return;
             refreshService();
             if (fp.isEmpty()) {
                 display(Protocol.KEY_ERROR);
-                showHint("Chưa tạo được khóa ADB. Hãy mở lại Đổi loa để thử lại.", WARM);
+                showHint("Chưa tạo được khóa ADB. Hãy mở lại "+getString(R.string.app)+" để thử lại.", WARM);
                 return;
             }
             AlertDialog.Builder dialog = new AlertDialog.Builder(this)
