@@ -69,6 +69,21 @@ final class AudioControl {
         });
     }
 
+    interface AccessCallback { void done(AccessSetup.Result result); }
+    static void activateAccess(AccessSetup.Owner owner,AccessCallback callback){
+        if(pairing || !SWITCHING.compareAndSet(false,true)){
+            callback.done(AccessSetup.Result.CANCELLED);
+            return;
+        }
+        WORKER.execute(()->{
+            AccessSetup.Result result=LocalAudio.activate(owner);
+            MAIN.post(()->{
+                SWITCHING.set(false);
+                callback.done(result);
+            });
+        });
+    }
+
     static void probe(Callback callback){
         WORKER.execute(()->{
             int result=(pairing || SWITCHING.get())?Protocol.BUSY:LocalAudio.probe();

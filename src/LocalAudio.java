@@ -159,6 +159,74 @@ final class LocalAudio {
         }
     }
 
+    // Separate from audio commands and from ControlReceiver. No key creation, no pairing.
+    static AccessSetup.Result activate(AccessSetup.Owner owner) {
+        if (!owner.present()) return AccessSetup.Result.CANCELLED;
+        if (android.os.Build.VERSION.SDK_INT!=34 || android.os.Process.myUid()>=100000)
+            return AccessSetup.Result.CHECK;
+        try(Socket s=new Socket()){
+            LocalIdentity key=LocalIdentity.get(false);
+            if(key==null)return AccessSetup.Result.LINK;
+            s.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),5555),1300);
+            s.setSoTimeout(2600);
+            s.setTcpNoDelay(true);
+            LocalAudio channel=new LocalAudio(s);
+            if(!channel.authenticate(key,false))return AccessSetup.Result.LINK;
+            return AccessSetup.activate(channel.new AccessDevice(owner),owner);
+        }catch(Exception unavailable){return AccessSetup.Result.LINK;}
+    }
+
+    private final class AccessDevice implements AccessSetup.Device {
+        private final AccessSetup.Owner owner;
+        private int sequence=5;
+        private static final String LIST="secure enabled_accessibility_services";
+        private static final String S="settings --user 0 ";
+        private static final String GET=S+"get "+LIST;
+        private static final String OP=AccessSetup.PKG+" ACCESS_RESTRICTED_SETTINGS";
+        private static final String MODE="cmd appops set --user 0 "+OP;
+        private static final String CURRENT="[ \"$(cmd activity get-current-user)\" = 0 ] && ";
+        private AccessDevice(AccessSetup.Owner owner){this.owner=owner;}
+        private String call(String fixed)throws Exception{
+            return exchange(sequence++,fixed,SystemClock.elapsedRealtime()+4500).replace("\r","");
+        }
+        public String snapshot()throws Exception{
+            return call("cmd activity get-current-user && "+GET+
+                    " && cmd appops get --user 0 "+OP+" | sed '/^No operations[.]$/d'");
+        }
+        private boolean change(String fixed)throws Exception{
+            return "OK".equals(call(CURRENT+fixed+" && echo OK").trim());
+        }
+        public boolean allow()throws Exception{
+            return owner.present() && change(MODE+" allow");
+        }
+        private boolean replace(String expected,String value)throws Exception{
+            // Both values consist exclusively of validated component names, 'null' or empty.
+            String write=value.equals("null") ? S+"delete "+LIST+" >/dev/null" : S+"put "+LIST+" '"+value+"'";
+            return change("old=$("+GET+") && [ \"$old\" = '"+expected+"' ] && "+write);
+        }
+        public boolean append(String before)throws Exception{
+            return owner.present() && replace(before,AccessSetup.added(before));
+        }
+        public boolean undoAppend(String before)throws Exception{
+            return replace(AccessSetup.added(before),before);
+        }
+        public boolean undoAllow()throws Exception{
+            return change(MODE+" deny");
+        }
+        public boolean awaitBinding()throws Exception{
+            long end=SystemClock.elapsedRealtime()+6500, start=-1;
+            do{
+                long now=SystemClock.elapsedRealtime();
+                if(owner.connected()){
+                    if(start<0)start=now;
+                    if(now-start>=700)return true;
+                }else if(start>=0)break;
+                Thread.sleep(80);
+            }while(SystemClock.elapsedRealtime()<end);
+            return false;
+        }
+    }
+
     private String exchange(int id,String fixed,long deadline) throws Exception {
         if(SystemClock.elapsedRealtime()>=deadline)throw new IOException("Expired");
         send(OPEN,id,0,("shell:"+fixed+"\0").getBytes(StandardCharsets.US_ASCII));

@@ -80,7 +80,7 @@ public final class VoiceService extends AccessibilityService {
     private static final String ID=GOOGLE+":id/";
     private static final String QUERY=ID+"user_query";
     private static final int NONE=VoiceCommands.NONE;
-    static VoiceService active;
+    static volatile VoiceService active;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final VoiceGate gate=new VoiceGate();
     private int window=-1;

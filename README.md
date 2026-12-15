@@ -1,21 +1,29 @@
 <p align="center"><img src="res/drawable-nodpi/banner.png" alt="Audio Switch trên Xiaomi Google TV" width="460"></p>
 
-# Audio Switch 3.7
+# Audio Switch 3.8
 
 Chuyển giữa loa tích hợp và cổng quang S/PDIF khi đang xem TV. Dùng phím remote, nút micro Google hoặc mở ứng dụng. Lệnh chuyển loa chạy nền, không mở Cài đặt và không gửi lệnh tạm dừng video.
 
 **Yêu cầu** — Android TV hoặc Google TV từ Android 14 (API 34), có ADB yêu cầu xác thực tại `127.0.0.1:5555`. Từ bản 3.5, ứng dụng cho phép kết nối ADB trên các mẫu TV khác và kiểm tra riêng khả năng điều khiển âm thanh. Đã thử tính năng chuyển loa trên Xiaomi MiTV-MOEU0 (`ladybird`) chạy Android 14.
 
-[**Tải APK 3.7 đã ký**](releases/v3.7/AudioSwitch-3.7.apk) · [Đối chiếu SHA-256](releases/v3.7/SHA256SUMS.txt)
+[**Tải APK 3.8 đã ký**](releases/v3.8/AudioSwitch-3.8.apk) · [Đối chiếu SHA-256](releases/v3.8/SHA256SUMS.txt)
 
 Từ bản 3.4, **Đổi loa** có tên mới là **Audio Switch** trên màn hình chính và trong mục Trợ năng. Ứng dụng giữ nguyên tên gói `vn.cuong.doiloa`, biểu tượng [Loa hai chiều](tools/DoiLoa-01.svg) và các lệnh tiếng Việt, kể cả “Đổi loa”.
 
 ## Cài đặt và nâng cấp
 
-1. Khi nâng cấp từ bản 2.9, 3.0, 3.1, 3.2, 3.3, 3.4, 3.5 hoặc 3.6 cùng chữ ký, cài đè để giữ phím, trạng thái bật tắt và khóa ADB. Không gỡ bản cũ. Với ADB, chọn đúng TV bằng `adb devices -l`, sau đó chạy `adb -s SERIAL install -r releases/v3.7/AudioSwitch-3.7.apk` với SERIAL của TV.
+1. Khi nâng cấp từ bản 2.9, 3.0, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6 hoặc 3.7 cùng chữ ký, cài đè để giữ phím, trạng thái bật tắt và khóa ADB. Không gỡ bản cũ. Với ADB, chọn đúng TV bằng `adb devices -l`, sau đó chạy `adb -s SERIAL install -r releases/v3.8/AudioSwitch-3.8.apk` với SERIAL của TV.
 2. Mở **Audio Switch**. Nếu chưa kết nối, TV cần hỗ trợ ADB có xác thực trên cổng 5555. Chọn **Kết nối ADB** rồi đối chiếu mã khóa hiện trên TV với mã mà Audio Switch vừa hiển thị. Nếu thấy trùng và tin tưởng ứng dụng, chọn **Luôn cho phép** để kết nối được ở các lần sau. Chỉ duy trì ADB trên mạng tin cậy. Không cần máy tính sau khi kết nối thành công.
-3. Vào **Trợ năng → Audio Switch**. Từ bản 3.0, ứng dụng chỉ đăng ký một dịch vụ cho phím tắt, thông báo và lệnh nói. Nếu Android giữ quyền của dịch vụ giọng nói cũ thì không cần bật lại. Nếu nâng cấp từ bản chỉ bật dịch vụ phím, hãy kiểm tra mục này.
+3. Để dùng phím remote và lệnh Google, chọn ô **Trợ năng** ở trên cùng. Trên Android 14, khi đã kết nối ADB nội bộ và xác minh được đầu ra, đọc thông tin rồi chọn **Đồng ý kích hoạt** nếu bạn đồng ý. Chờ ô Trợ năng báo **Hoạt động**. Bạn có thể chọn **Hủy** hoặc **Mở cài đặt** để tự quản lý quyền. Chỉ chuyển loa từ màn hình ứng dụng thì có thể bỏ qua bước này.
 4. **Phím remote** có ba dòng. Chọn một dòng rồi nhấn nút muốn gán. Nhấn OK lần nữa để bỏ gán, hoặc Quay lại để hủy. App sẽ hỏi trước khi chuyển một phím đã dùng sang tác vụ khác.
+
+## Kích hoạt Trợ năng bằng remote
+
+- Chỉ có trên Android 14 ở hồ sơ chính của TV, khi ADB đã được chủ TV xác nhận. Trên bản Android hoặc hồ sơ khác, ứng dụng mở cài đặt Trợ năng của hệ thống. Nếu TV chưa hỗ trợ ADB nội bộ hoặc chưa bật gỡ lỗi, cần thiết lập kết nối trước.
+- Trợ năng có khả năng đọc màn hình và tương tác với ứng dụng. Audio Switch dùng dịch vụ này để nhận phím đã gán, hiện thông báo và đọc ô câu lệnh của Trợ lý Google khi bật lệnh nói. Chỉ cho phép nếu bạn tin cậy ứng dụng.
+- Sau khi bạn chọn **Đồng ý kích hoạt**, ứng dụng dùng ADB nội bộ để cho phép cài đặt bị hạn chế riêng cho Audio Switch nếu cần, sau đó thêm dịch vụ của mình vào danh sách đang bật. App không tự kích hoạt khi mở, khi kết nối ADB hay khi khởi động lại. Play Protect không bị thay đổi.
+- Muốn tắt, chọn **Cài đặt → Trợ năng → Audio Switch** trên TV. Việc tắt dịch vụ không thu hồi khóa ADB hoặc hạn chế lại cài đặt. Nếu TV ngắt kết nối trong lúc thiết lập, hãy kiểm tra trạng thái trong cài đặt TV trước khi thử lại.
+- Đã xác minh trên Xiaomi MiTV-MOEU0 chạy Android 14. Bản 3.8 được cài đè qua ADB lên bản 3.7 cài từ Downloader vẫn đang bị hạn chế. Chủ TV xác nhận bằng remote ngay trong app và dịch vụ đã kết nối. Chưa kiểm tra cài mới hoàn toàn qua Downloader trên TV khác.
 
 ## Kiểm tra TV khác
 
@@ -40,7 +48,7 @@ Từ bản 3.4, **Đổi loa** có tên mới là **Audio Switch** trên màn h�
 
 ## Trạng thái trên màn hình chính
 
-- **Trợ năng** hiển thị “Hoạt động” khi dịch vụ của Audio Switch đã sẵn sàng, “Chưa bật” nếu chưa bật trong hệ thống hoặc “Đang kết nối” trong lúc chờ. Nếu sau 6 giây vẫn chưa sẵn sàng, app báo “Mất kết nối”. Chọn ô này để mở cài đặt Trợ năng.
+- **Trợ năng** hiển thị “Hoạt động” khi dịch vụ của Audio Switch đã sẵn sàng, “Chưa bật” nếu chưa bật trong hệ thống hoặc “Đang kết nối” trong lúc chờ. Nếu sau 6 giây vẫn chưa sẵn sàng, app báo “Mất kết nối”. Khi đã hoạt động, chọn ô này để quản lý dịch vụ trong Cài đặt.
 - **ADB nội bộ** hiển thị “Đang kết nối” trong lúc kiểm tra, “Đã kết nối” khi xác nhận thành công, hoặc tình trạng cụ thể khi cần cấp quyền, chờ xác nhận, mất kết nối hay lỗi khóa. Chọn ô này để quản lý kết nối.
 - ADB kết nối theo từng lần sử dụng. Trạng thái cho biết kết quả kiểm tra gần nhất. Khi màn hình chính đang mở và có tiêu điểm, app định kỳ xác thực lại mà không chạy lệnh đổi loa hoặc hiện yêu cầu cấp quyền. Kiểm tra định kỳ dừng khi rời app.
 
@@ -54,7 +62,7 @@ Nút micro vẫn thuộc Google. Audio Switch không tự thu âm, không lưu c
 
 ## Âm thanh thông báo
 
-Bốn câu tiếng Việt trong [res/raw](res/raw) được xuất trực tiếp từ bộ đọc Google trên Android bằng giọng `vi-vn-x-gft-network` đã dùng ở bản 3.5. Bản 3.7 lưu âm thanh Ogg Vorbis một kênh ở 48 kHz và thêm khoảng lặng ngắn ở đầu để loa quang có thời gian nhận tín hiệu. Ứng dụng phát tệp cục bộ, không gọi dịch vụ đọc của Google. Công tắc **Đọc thông báo** hoạt động độc lập với **Giọng nói** dùng cho lệnh từ micro.
+Bốn câu tiếng Việt trong [res/raw](res/raw) được xuất trực tiếp từ bộ đọc Google trên Android bằng giọng `vi-vn-x-gft-network` đã dùng ở bản 3.5. Từ bản 3.7, app lưu âm thanh Ogg Vorbis một kênh ở 48 kHz và thêm khoảng lặng ngắn ở đầu để loa quang có thời gian nhận tín hiệu. Ứng dụng phát tệp cục bộ, không gọi dịch vụ đọc của Google. Công tắc **Đọc thông báo** hoạt động độc lập với **Giọng nói** dùng cho lệnh từ micro.
 
 ## Dựng từ mã nguồn
 
@@ -67,10 +75,10 @@ Get-ChildItem .\tests\Test-*.ps1 | ForEach-Object { & $_.FullName }
 
 Bản dựng thử nằm ở `build\portable\DoiLoaTV-debug.apk`, dùng khóa thử cục bộ. Bản này chỉ dùng để cài mới trên máy thử. Các bài kiểm thử Android trên máy tính dùng SDK 35 tại đường dẫn mặc định. Kiểm thử không kết nối TV thật. Để tạo lại biểu tượng từ tệp SVG, chạy `.\tools\Build-Icon.ps1` trong PowerShell 7 trên Windows. Sau đó chạy `java tools/Build-Brand.java` để dựng ảnh bìa từ biểu tượng mới và phông Segoe UI.
 
-Để ký cập nhật, dùng khóa gốc với `-KeyStorePath` và `-KeyAlias`. Truyền mật khẩu bằng biến môi trường `DOILOA_KEYSTORE_PASSWORD` và `DOILOA_KEY_PASSWORD` nếu khác nhau. Khóa ký, thông tin ADB của TV, mật khẩu và thư mục dựng không nằm trong kho. APK 3.7 giữ versionCode 3 để cài đè qua ADB và có thể quay lại [bản 3.6](releases/v3.6/AudioSwitch-3.6.apk) cùng chữ ký.
+Để ký cập nhật, dùng khóa gốc với `-KeyStorePath` và `-KeyAlias`. Truyền mật khẩu bằng biến môi trường `DOILOA_KEYSTORE_PASSWORD` và `DOILOA_KEY_PASSWORD` nếu khác nhau. Khóa ký, thông tin ADB của TV, mật khẩu và thư mục dựng không nằm trong kho. APK 3.8 giữ versionCode 3 để cài đè qua ADB và có thể quay lại [bản 3.7](releases/v3.7/AudioSwitch-3.7.apk) cùng chữ ký.
 
 ## Kiểm tra trước khi phát hành
 
-- Chạy bộ kiểm thử nhận lệnh, thời gian, kết quả cuối, giao thức nội bộ, tuyến âm thanh, âm báo, phản hồi, trạng thái kết nối và cấu trúc ứng dụng.
+- Chạy bộ kiểm thử nhận lệnh, thời gian, kết quả cuối, giao thức nội bộ, tuyến âm thanh, âm báo, phản hồi, trạng thái kết nối, kích hoạt Trợ năng và cấu trúc ứng dụng.
 - Trên TV, kiểm tra phím đảo đầu ra, hai lệnh chọn đích, lặp lệnh khi đã ở đúng loa, vị trí thông báo và câu hỏi Google thông thường.
 - So sánh SHA-256 của tệp phát hành với APK cài trên TV. Sau khi nâng cấp, kiểm tra còn đúng một dịch vụ Audio Switch và các phím đã gán vẫn được giữ.

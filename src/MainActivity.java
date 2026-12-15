@@ -109,10 +109,7 @@ public final class MainActivity extends Activity {
         put(page,text(getString(R.string.app),26,WHITE,true,Gravity.START),103,22,286,48);
         accessState=put(page,center("Trợ năng",14,WHITE,true),413,27,244,40);
         connection=put(page,center("ADB nội bộ",14,WHITE,true),669,27,247,40);
-        action(accessState,v->{
-            try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-            catch(android.content.ActivityNotFoundException e){showHint("Mở Cài đặt › Hệ thống › Trợ năng › "+getString(R.string.app)+".",WARM);}
-        },this::paintStatus,"Mở Trợ năng để quản lý quyền nhận phím remote và lệnh giọng nói.");
+        action(accessState,v->accessOptions(),this::paintStatus,"Kích hoạt Trợ năng hoặc mở cài đặt của TV để quản lý quyền.");
         action(connection,v->showSetup(),this::paintStatus,"Quản lý kết nối ADB và khóa của TV này.");
 
         hero=put(page,new FrameLayout(this),44,91,404,369);
@@ -160,7 +157,7 @@ public final class MainActivity extends Activity {
         footerIcon.setBackground(box(0x05ffffff,6,0xff587084,1));
         hint=put(page,text(TIP,13.5f,SUB,false,Gravity.START),91,476,747,45);
         hint.setSingleLine(false);hint.setMaxLines(2);
-        put(page,text("v3.7",13,DIM,false,Gravity.END),857,478,59,41);
+        put(page,text("v3.8",13,DIM,false,Gravity.END),857,478,59,41);
         switchText.setNextFocusUpId(accessState.getId());
         switchText.setNextFocusRightId(rows[Protocol.TOGGLE].getId());
         accessState.setNextFocusLeftId(switchText.getId());
@@ -183,6 +180,119 @@ public final class MainActivity extends Activity {
         setContentView(root);
         paintStatus();paintHero();paintSound();updateButtons();
         switchText.requestFocus();
+    }
+
+    private AccessPanel accessPanel;
+    private volatile boolean accessRequested;
+    private boolean activating;
+
+    private void openAccessSettings(){
+        try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+        catch(android.content.ActivityNotFoundException | SecurityException e){
+            showHint("Mở Cài đặt › Hệ thống › Trợ năng › Audio Switch.",WARM);
+        }
+    }
+    private void accessOptions(){
+        if(!resumed || running || recording() || AudioControl.pairing || accessPanel!=null)return;
+        if(VoiceService.connected() || android.os.Build.VERSION.SDK_INT!=34
+                || android.os.Process.myUid()>=100000){openAccessSettings();return;}
+        if(waiting){showHint("Đang kiểm tra kết nối TV. Vui lòng chờ.",WARM);return;}
+        if(!adbStatus().ready){
+            new AlertDialog.Builder(this).setTitle("Thiết lập Trợ năng")
+                .setMessage("Kết nối ADB nội bộ trước để kích hoạt bằng remote. Bạn cũng có thể tự bật trong Cài đặt của TV.")
+                .setNegativeButton("Mở cài đặt",(d,w)->openAccessSettings())
+                .setPositiveButton("Kết nối ADB",(d,w)->showSetup()).show();
+            return;
+        }
+        if(!LocalAudio.controlReady){showDeviceInfo();return;}
+        if(accessStatus()!=ConnectionStatus.DISABLED){openAccessSettings();return;}
+        accessPanel=new AccessPanel();
+        accessPanel.show();
+    }
+
+    /** Only this foreground dialog can start setup. Back, Home and repeated OK never grant consent. */
+    private final class AccessPanel extends android.app.Dialog {
+        AccessPanel(){
+            super(MainActivity.this,android.R.style.Theme_Material_Dialog_NoActionBar);
+            requestWindowFeature(Window.FEATURE_NO_TITLE);
+            Window window=getWindow();
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            window.setDimAmount(.72f);
+            FrameLayout p=new FrameLayout(MainActivity.this);
+            p.setBackground(box(0xff101c2b,24,0xff314457,1));
+            line(p,"TRỢ NĂNG    /    AUDIO SWITCH",19,12,MINT,25);
+            line(p,"Kích hoạt Trợ năng?",47,24,WHITE,39);
+            line(p,"Audio Switch nhận phím remote đã gán và hiển thị thông báo. Khi bật lệnh giọng nói, app đọc câu lệnh trên màn hình Google để đổi loa.",95,16,WHITE,67);
+            line(p,"Nếu bạn đồng ý, ADB nội bộ sẽ cho phép cài đặt bị hạn chế nếu cần và bật Trợ năng riêng cho Audio Switch trên TV này.",166,16,SUB,68);
+            line(p,"Bạn có thể tắt bất cứ lúc nào trong Cài đặt › Trợ năng › Audio Switch.",237,14,WARM,35);
+            TextView cancel=choice(p,"Hủy",26,111,this::dismiss);
+            TextView manual=choice(p,"Mở cài đặt",149,159,()->{dismiss();openAccessSettings();});
+            TextView confirm=choice(p,"Đồng ý kích hoạt",320,238,()->{
+                if(!resumed || !isShowing() || !getWindow().getDecorView().hasWindowFocus())return;
+                dismiss();
+                activateAccess();
+            });
+            cancel.setNextFocusRightId(manual.getId());
+            manual.setNextFocusLeftId(cancel.getId());
+            manual.setNextFocusRightId(confirm.getId());
+            confirm.setNextFocusLeftId(manual.getId());
+            setContentView(p,new ViewGroup.LayoutParams(px(584),px(352)));
+            window.setLayout(px(584),px(352));
+            setOnShowListener(d->cancel.requestFocus());
+            setOnDismissListener(d->{if(accessPanel==this)accessPanel=null;});
+        }
+        private void line(FrameLayout p,String s,int y,int size,int color,int height){
+            TextView label=put(p,text(s,size,color,y<90,Gravity.START),26,y,532,height);
+            label.setSingleLine(false);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        }
+        private TextView choice(FrameLayout p,String title,int x,int w,Runnable click){
+            TextView v=put(p,center(title,16,WHITE,true),x,282,w,46);
+            v.setId(View.generateViewId());
+            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            v.setFilterTouchesWhenObscured(true);
+            v.setFocusable(true);
+            v.setBackground(box(0xff203148,12,BORDER,1));
+            v.setOnFocusChangeListener((item,f)->{
+                v.setBackground(box(f?MINT:0xff203148,12,BORDER,1));
+                v.setTextColor(f?INK:WHITE);
+            });
+            v.setOnClickListener(item->click.run());
+            return v;
+        }
+    }
+    private void activateAccess(){
+        if(!resumed || running || waiting || !adbStatus().ready || !LocalAudio.controlReady
+                || VoiceService.connected() || accessStatus()!=ConnectionStatus.DISABLED)return;
+        activating=running=accessRequested=true;
+        int request=++requestNumber;
+        paintStatus();
+        showHint("Đang chờ TV kết nối Trợ năng cho Audio Switch…",WARM);
+        AudioControl.activateAccess(new AccessSetup.Owner(){
+            public boolean present(){return accessRequested;}
+            public boolean connected(){return VoiceService.connected();}
+        },result->{
+            activating=running=accessRequested=false;
+            if(isFinishing() || isDestroyed() || !resumed)return;
+            if(requestNumber!=request){refreshRoute();return;}
+            paintStatus();
+            if(VoiceService.connected()){
+                showHint("Trợ năng đã hoạt động. Bạn có thể gán phím remote hoặc dùng micro Google.",MINT);
+                return;
+            }
+            if(result==AccessSetup.Result.LINK){
+                showHint("Mất kết nối. Chọn ADB nội bộ để kiểm tra lại.",WARM);
+                refreshRoute();
+                return;
+            }
+            String reason=result==AccessSetup.Result.UNCERTAIN
+                ?"Kết nối bị gián đoạn. Hãy kiểm tra quyền của Audio Switch trong cài đặt TV."
+                :"TV chưa kết nối được Trợ năng. Chọn Audio Switch trong cài đặt Trợ năng để kiểm tra.";
+            showHint(reason,WARM);
+            new AlertDialog.Builder(this).setTitle("Chưa kích hoạt Trợ năng")
+                .setMessage(reason).setNegativeButton("Đóng",null)
+                .setPositiveButton("Mở cài đặt",(d,w)->openAccessSettings()).show();
+        });
     }
 
     private int linkResult=Protocol.UNKNOWN;
@@ -215,7 +325,7 @@ public final class MainActivity extends Activity {
         return ConnectionStatus.adb(AudioControl.pairing,waiting,linkResult);
     }
     private void paintStatus(){
-        chip(accessState,"Trợ năng",accessStatus());
+        chip(accessState,"Trợ năng",activating?ConnectionStatus.CONNECTING:accessStatus());
         chip(connection,"ADB nội bộ",adbStatus());
         paintVoice();
     }
@@ -448,7 +558,7 @@ public final class MainActivity extends Activity {
     }
     void refreshService() {
         paintStatus();
-        if (!recording()) showHint(VoiceService.connected() ? TIP :
+        if (!recording() && !activating) showHint(VoiceService.connected() ? TIP :
                 "Bật Trợ năng cho "+getString(R.string.app)+" để dùng phím tắt trong ứng dụng khác.",SUB);
     }
     private void beginCapture(int action) {
@@ -557,7 +667,7 @@ public final class MainActivity extends Activity {
             }
             AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                     .setTitle("Kết nối ADB nội bộ")
-                    .setMessage(deviceName()+"\n\nADB cho phép điều khiển hệ thống. App chỉ kết nối TV này qua cổng 5555 để đổi loa và xác nhận lệnh Google khi bật giọng nói."
+                    .setMessage(deviceName()+"\n\nADB có quyền điều khiển hệ thống. App kết nối TV này để đổi loa, xác nhận lệnh Google và thiết lập Trợ năng khi bạn đồng ý riêng."
                         + "\n\nChỉ chọn “Luôn cho phép” khi mã khóa trên TV trùng với mã sau\n" + fp)
                     .setNegativeButton("Thông tin TV", (d,w)->showDeviceInfo())
                     .setPositiveButton("Kết nối", (d,w) -> {
@@ -582,6 +692,10 @@ public final class MainActivity extends Activity {
         if (!isDestroyed() && !isFinishing()) {
             display(result);
             if (!Protocol.verified(result)) showHint(advice(), WARM);
+            else if(resumed && !VoiceService.connected()){
+                accessState.requestFocus();
+                showHint("Đã kết nối ADB. Nhấn OK trên ô Trợ năng để thiết lập phím và lệnh nói.",MINT);
+            }
         }
         if (VoiceService.screen != null && VoiceService.screen != this) VoiceService.screen.refreshRoute();
     }
@@ -615,7 +729,7 @@ public final class MainActivity extends Activity {
         }
         paintHero();paintStatus();
         if(!recording() && switchText.isFocused())
-            showHint(output<0?advice():"Đổi đầu ra giữa loa TV và cổng quang.",output<0?WARM:SUB);
+            showHint(output<0?advice():!VoiceService.connected()?"Nhấn ↑ rồi OK để thiết lập Trợ năng cho phím remote và lệnh nói.":"Đổi đầu ra giữa loa TV và cổng quang.",output<0?WARM:SUB);
     }
     private void refreshRoute() {
         if (running || AudioControl.pairing){paintStatus();return;}
@@ -659,6 +773,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed=false;
+        accessRequested=false;
+        if(accessPanel!=null)accessPanel.dismiss();
         requestNumber++;
         connection.removeCallbacks(poll);
         accessState.removeCallbacks(accessTimeout);
