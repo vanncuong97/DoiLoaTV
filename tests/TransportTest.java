@@ -36,7 +36,8 @@ public class TransportTest {
             return c.newInstance(this);
         }
     }
-    static void require(boolean ok) {if(!ok)throw new AssertionError();}
+    static int checks;
+    static void require(boolean ok) {if(!ok)throw new AssertionError();checks++;}
     public static void main(String[] args)throws Exception {
         Method auth=LocalAudio.class.getDeclaredMethod("authenticate",LocalIdentity.class,boolean.class);
         auth.setAccessible(true);
@@ -51,7 +52,7 @@ public class TransportTest {
             require((boolean)auth.invoke(m.connection(),id,i==2)==(i!=1));
             require(id.offers==(i==2?1:0));
         }
-        int[][] checks={{0,10,10},{1,11,11},{2,10,10},{2,11,11},{3,1,1},{1,1,1},{0,11,20},{3,10,20},{0,99,20}};
+        int[][] checks={{0,10,10},{1,11,11},{2,10,10},{2,11,11},{3,1,1},{1,1,1},{0,11,20},{3,10,20},{0,99,20},{0,1,20},{1,0,20},{3,30,30},{3,31,31},{3,34,34},{3,32,20},{3,25,20}};
         for(int[] t:checks) {
             Memory m=new Memory();
             m.msg("OKAY",42,1,"");
@@ -62,6 +63,13 @@ public class TransportTest {
             String wire=m.sent.toString("US-ASCII");
             require(wire.contains("vn.cuong.doiloa.Once "+t[0]+"\0"));
         }
+        LocalAudio.controlReady=false;
+        for (int i=0; i<=2; i++) require(LocalAudio.run(null,i,false)==Protocol.UNKNOWN);
+        Memory ambiguous=new Memory();
+        ambiguous.msg("OKAY",42,1,"");
+        ambiguous.msg("WRTE",42,1,"DOILOA_RESULT=0\nDOILOA_RESULT=1\n");
+        ambiguous.msg("CLSE",42,1,"");
+        require((int)audio.invoke(ambiguous.connection(),APK,3)==Protocol.UNKNOWN);
         Memory bad=new Memory();
         try {
             audio.invoke(bad.connection(),APK+"'",3);
@@ -94,6 +102,6 @@ public class TransportTest {
         try{exchange.invoke(wrong.connection(),2,FinalQuery.request(10073,1797246851070L),System.currentTimeMillis()+1000);
             throw new AssertionError();
         }catch(InvocationTargetException fail){require(fail.getCause() instanceof IOException);}
-        System.out.println("18 transport checks OK");
+        System.out.println(TransportTest.checks+" transport checks OK");
     }
 }

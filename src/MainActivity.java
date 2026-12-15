@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
             paint.run();
             float scale=focus?1.018f:1;
             item.animate().scaleX(scale).scaleY(scale).setDuration(130).start();
-            if(focus && !recording()) showHint(help,SUB);
+            if(focus && !recording()) showHint(item==switchText && output<0 && !waiting?advice():help,SUB);
         });
     }
     private final class SwitchView extends View {
@@ -126,9 +126,8 @@ public final class MainActivity extends Activity {
         switchText=put(hero,center("Đang kết nối…",17,INK,true),24,292,356,53);
         action(switchText,v->{
             if(running || waiting)return;
-            if(!LocalAudio.supported())showDeviceInfo();
-            else if(setupNeeded)showSetup();
-            else if(output<0)refreshRoute();
+            if(setupNeeded)showSetup();
+            else if(output<0 || !LocalAudio.controlReady)showDeviceInfo();
             else change(Protocol.TOGGLE);
         },this::paintHero,"Đổi đầu ra giữa loa TV và cổng quang.");
 
@@ -161,7 +160,7 @@ public final class MainActivity extends Activity {
         footerIcon.setBackground(box(0x05ffffff,6,0xff587084,1));
         hint=put(page,text(TIP,13.5f,SUB,false,Gravity.START),91,476,747,45);
         hint.setSingleLine(false);hint.setMaxLines(2);
-        put(page,text("v3.4",13,DIM,false,Gravity.END),857,478,59,41);
+        put(page,text("v3.5",13,DIM,false,Gravity.END),857,478,59,41);
         switchText.setNextFocusUpId(accessState.getId());
         switchText.setNextFocusRightId(rows[Protocol.TOGGLE].getId());
         accessState.setNextFocusLeftId(switchText.getId());
@@ -213,7 +212,7 @@ public final class MainActivity extends Activity {
         return status;
     }
     private ConnectionStatus adbStatus(){
-        return ConnectionStatus.adb(LocalAudio.supported(),AudioControl.pairing,waiting,linkResult);
+        return ConnectionStatus.adb(AudioControl.pairing,waiting,linkResult);
     }
     private void paintStatus(){
         chip(accessState,"Trợ năng",accessStatus());
@@ -237,7 +236,7 @@ public final class MainActivity extends Activity {
     // Verify authentication only while this screen is visible. No background shell or pairing dialog.
     private void scheduleProbe(){
         connection.removeCallbacks(poll);
-        if(resumed && LocalAudio.supported())connection.postDelayed(poll,linkResult==Protocol.OFFLINE?5000:12000);
+        if(resumed)connection.postDelayed(poll,linkResult==Protocol.OFFLINE?5000:12000);
     }
     private void probeWhileVisible(){
         if(!resumed)return;
@@ -251,8 +250,9 @@ public final class MainActivity extends Activity {
             if(!resumed)return;
             if(request==requestNumber && !AudioControl.pairing && !running && result!=Protocol.BUSY){
                 if(result==Protocol.LINK_READY){
-                    if(setupNeeded){refreshRoute();return;}
-                    linkResult=result;
+                    if(setupNeeded || linkResult==Protocol.UNKNOWN || (output<0 && LocalAudio.controlReady)
+                            || (output>=0 && !LocalAudio.controlReady)){refreshRoute();return;}
+                    // A socket probe must never erase a specific routing diagnosis.
                 }else if(result!=linkResult){display(result);return;}
                 paintStatus();
             }
@@ -286,7 +286,7 @@ public final class MainActivity extends Activity {
     private void paintVoice(){
         boolean on=VoiceService.enabled(this),focused=voice.isFocused();
         String detail=!on?"Tắt":!VoiceService.connected()?"Bật · Cần Trợ năng":
-                !adbStatus().ready?"Bật · Chờ ADB":"Bật · Micro Google";
+                !adbStatus().ready?"Bật · Chờ ADB":!LocalAudio.controlReady?"Bật · Chờ đầu ra":"Bật · Micro Google";
         voice.setBackground(box(focused?WHITE:0xff142438,18,focused?WHITE:BORDER,1));
         voiceText.setTextColor(focused?INK:WHITE);
         icon(voiceText,Glyph.MIC,focused?INK:on?MINT:DIM,21,9);
@@ -304,6 +304,7 @@ public final class MainActivity extends Activity {
         if(!on)showHint("Đã tắt lệnh nói. Phím remote và phần đọc thông báo vẫn hoạt động độc lập.",SUB);
         else if(!VoiceService.connected())showHint("Đã bật lệnh nói. Chọn Trợ năng ở phía trên để cho phép "+getString(R.string.app)+".",WARM);
         else if(!adbStatus().ready)showHint("Đã bật lệnh nói. Kiểm tra kết nối ADB nội bộ để dùng micro.",WARM);
+        else if(!LocalAudio.controlReady)showHint("Cần xác minh đầu ra trước khi dùng lệnh nói.",WARM);
         else showHint("Đã bật lệnh nói. Bấm micro Google rồi nói “Loa TV”, “Loa ngoài” hoặc “Đổi loa”.",MINT);
     }
     private void paintSound() {
@@ -516,15 +517,42 @@ public final class MainActivity extends Activity {
         return true;
     }
 
+    private String deviceName(){
+        return android.os.Build.MODEL+" ("+android.os.Build.DEVICE+") · Android "
+                +android.os.Build.VERSION.RELEASE+" · API "+android.os.Build.VERSION.SDK_INT;
+    }
+
+    private String advice(){
+        switch(linkResult){
+            case Protocol.NEED_OPTICAL:
+                return "Đã xác minh loa TV. Chọn S/PDIF trong cài đặt âm thanh của TV rồi trở lại Audio Switch để kiểm tra cổng quang.";
+            case Protocol.NEED_TV:
+                return "Đã xác minh S/PDIF. Chọn Loa TV trong cài đặt âm thanh của TV rồi trở lại Audio Switch để kiểm tra loa TV.";
+            case Protocol.NO_HAL_ROUTE:
+                return "TV không cung cấp thông tin đầu ra theo định dạng app đọc được. Hãy thử lại khi đang phát âm thanh.";
+            case Protocol.API_MISSING:
+                return "Hệ thống thiếu hoặc từ chối giao diện điều khiển âm thanh cần thiết. App chưa thể đổi loa trên bản hệ thống này.";
+            case Protocol.ROUTE_UNVERIFIED:
+                return "Chưa xác nhận được đường âm thanh. Kiểm tra đầu ra là Loa TV hoặc S/PDIF, bỏ tắt tiếng rồi kiểm tra lại.";
+            case Protocol.OFFLINE:
+                return "Không kết nối được ADB trên TV. App cần ADB có xác thực ở cổng 5555. Chế độ chỉ ghép đôi bằng mã Wi-Fi chưa dùng được.";
+            case Protocol.KEY_ERROR:
+                return "Không đọc được khóa của ứng dụng. Hãy mở lại app và thử kết nối lại.";
+            case Protocol.PAIR:
+                return "Chọn Kết nối ADB và đối chiếu mã khóa. Cần “Luôn cho phép” để dùng cho những lần sau.";
+            default:
+                if(output>=0)return "Đã xác minh đầu ra hiện tại. Bạn có thể đổi giữa loa TV và cổng quang.";
+                return "Chưa nhận được kết quả kiểm tra âm thanh. Chọn Kiểm tra lại.";
+        }
+    }
+
     private void showDeviceInfo(){
-        new AlertDialog.Builder(this).setTitle("TV chưa hỗ trợ")
-            .setMessage("Bản này dùng hệ thống âm thanh của Xiaomi MiTV-MOEU0 trên Android 14.\n\nTV hiện tại • "
-                +android.os.Build.MODEL+" · Android "+android.os.Build.VERSION.RELEASE
-                +"\nBạn có thể điều chỉnh các tùy chọn trên máy này.")
-            .setPositiveButton("Đóng",null).show();
+        new AlertDialog.Builder(this).setTitle("Thông tin TV")
+            .setMessage(deviceName()+"\nADB nội bộ · "+adbStatus().label+"  ·  Mã "+linkResult+"\n\n"+advice())
+            .setNegativeButton("Đóng",null)
+            .setPositiveButton("Kiểm tra lại",(d,w)->refreshRoute()).show();
     }
     private void showSetup() {
-        if(!LocalAudio.supported()){showDeviceInfo();return;}
         if (running || AudioControl.pairing) return;
         showHint("Đang kiểm tra khóa riêng của "+getString(R.string.app)+"…", SUB);
         AudioControl.inspect(fp -> {
@@ -532,15 +560,15 @@ public final class MainActivity extends Activity {
             refreshService();
             if (fp.isEmpty()) {
                 display(Protocol.KEY_ERROR);
+                showDeviceInfo();
                 showHint("Chưa tạo được khóa ADB. Hãy mở lại "+getString(R.string.app)+" để thử lại.", WARM);
                 return;
             }
             AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                     .setTitle("Kết nối ADB nội bộ")
-                    .setMessage("ADB cho phép điều khiển hệ thống. App kết nối với chính TV này để đổi loa và xác nhận lệnh từ Google khi bật giọng nói.\n\n"
-                        + "Chỉ chọn “Luôn cho phép” khi mã trên TV trùng với mã sau\n\n" + fp
-                        + "\n\nSau khi xác nhận, app tự kết nối lại khi TV khởi động.")
-                    .setNegativeButton("Đóng", null)
+                    .setMessage(deviceName()+"\n\nADB cho phép điều khiển hệ thống. App chỉ kết nối TV này qua cổng 5555 để đổi loa và xác nhận lệnh Google khi bật giọng nói."
+                        + "\n\nChỉ chọn “Luôn cho phép” khi mã khóa trên TV trùng với mã sau\n" + fp)
+                    .setNegativeButton("Thông tin TV", (d,w)->showDeviceInfo())
                     .setPositiveButton("Kết nối", (d,w) -> {
                         requestNumber++;
                         running = true;
@@ -562,8 +590,7 @@ public final class MainActivity extends Activity {
         running = false;
         if (!isDestroyed() && !isFinishing()) {
             display(result);
-            if (result == Protocol.OFFLINE || result == Protocol.PAIR)
-                showHint("Chưa được TV cho phép. Chọn Kết nối ADB để thử lại.", WARM);
+            if (!Protocol.verified(result)) showHint(advice(), WARM);
         }
         if (VoiceService.screen != null && VoiceService.screen != this) VoiceService.screen.refreshRoute();
     }
@@ -578,25 +605,26 @@ public final class MainActivity extends Activity {
         setupNeeded=result==Protocol.OFFLINE || result==Protocol.PAIR || result==Protocol.KEY_ERROR;
         scene.select(output);
         eyebrow.setText(output>=0?"ĐANG PHÁT QUA":setupNeeded?"KẾT NỐI":"ĐẦU RA ÂM THANH");
-        if(!LocalAudio.supported()){
-            source.setText("TV chưa hỗ trợ");
-            routeCaption.setText("Dành cho MiTV-MOEU0 · Android 14");
-            switchText.setText("Thông tin tương thích");
-        }else if(output>=0) {
+        if(output>=0) {
             boolean tv=output==Protocol.TV;
             source.setText(tv?"Loa TV":"Loa ngoài");
             routeCaption.setText(tv?"Tích hợp trên TV":"Cổng quang S/PDIF");
             switchText.setText(tv?"Chuyển ra loa ngoài":"Chuyển qua loa TV");
         } else {
-            source.setText(setupNeeded?"Cần kết nối":"Chưa xác định");
-            routeCaption.setText(result==Protocol.OFFLINE?"Kiểm tra ADB trên TV":result==Protocol.KEY_ERROR?"Kiểm tra khóa ADB trong ứng dụng":
-                setupNeeded?"Xác nhận khóa ADB trên TV":"Kiểm tra đầu ra và âm lượng của TV");
-            switchText.setText(setupNeeded?"Kết nối ADB":"Kiểm tra lại");
+            boolean optical=result==Protocol.NEED_OPTICAL, tv=result==Protocol.NEED_TV;
+            source.setText(setupNeeded?"Cần kết nối":optical || tv?"Kiểm tra loa":"Chưa xác minh");
+            routeCaption.setText(result==Protocol.OFFLINE?"Không kết nối được ADB · 5555":
+                    result==Protocol.KEY_ERROR?"Không đọc được khóa ADB":
+                    setupNeeded?"Xác nhận khóa ADB trên TV":
+                    optical?"Cần xác minh cổng quang S/PDIF":
+                    tv?"Cần xác minh loa TV":
+                    result==Protocol.API_MISSING?"Thiếu quyền hoặc API âm thanh":
+                    result==Protocol.NO_HAL_ROUTE?"Không đọc được tuyến âm thanh":"Kiểm tra đầu ra và âm lượng");
+            switchText.setText(setupNeeded?"Kết nối ADB":"Thông tin TV");
         }
         paintHero();paintStatus();
         if(!recording() && switchText.isFocused())
-            showHint(!LocalAudio.supported()?"Kiểm tra mẫu TV và phiên bản Android.":setupNeeded?"Chọn Kết nối ADB để xác nhận khóa trên TV.":
-                output<0?"Chọn Kiểm tra lại để cập nhật đầu ra.":"Đổi đầu ra giữa loa TV và cổng quang.",SUB);
+            showHint(output<0?advice():"Đổi đầu ra giữa loa TV và cổng quang.",output<0?WARM:SUB);
     }
     private void refreshRoute() {
         if (running || AudioControl.pairing){paintStatus();return;}
@@ -615,7 +643,7 @@ public final class MainActivity extends Activity {
         display(result);
     }
     void change(int action) {
-        if (running || AudioControl.pairing || !LocalAudio.supported()) return;
+        if (running || AudioControl.pairing || !LocalAudio.controlReady) return;
         waiting=false;
         running = true;
         requestNumber++;

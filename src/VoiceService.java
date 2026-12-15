@@ -41,6 +41,7 @@ public final class VoiceService extends AccessibilityService {
             // A lost key-up must not block the next independent press.
             consumed.delete(key);
         }
+        if (!LocalAudio.controlReady) return false;
         if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0
                 || buttons == null || !Buttons.canMap(key)) return false;
         if (screen != null && screen.recording()) {
@@ -64,6 +65,9 @@ public final class VoiceService extends AccessibilityService {
     }
     static void enable(Context c,boolean on){
         c.getSharedPreferences("voice",MODE_PRIVATE).edit().putBoolean("listen",on).apply();
+        capabilityChanged();
+    }
+    static void capabilityChanged(){
         if(active!=null){
             active.cancel();
             active.micPending=false;
@@ -120,7 +124,7 @@ public final class VoiceService extends AccessibilityService {
         if(s!=null) {s.cancel();s.micPending=false;s.wasEmpty=false;s.lastSeen=SystemClock.uptimeMillis();}
     }
     private void configureInput(){
-        listening=LocalAudio.supported() && enabled(this);
+        listening=LocalAudio.controlReady && enabled(this);
         AccessibilityServiceInfo info=getServiceInfo();
         info.packageNames=new String[]{GOOGLE};
         info.eventTypes=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -128,7 +132,8 @@ public final class VoiceService extends AccessibilityService {
                 | AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
                 | AccessibilityEvent.TYPE_SPEECH_STATE_CHANGE;
         // Only request the window of Google's own user_query node. Never enumerate other apps.
-        info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+        if(LocalAudio.controlReady)info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+        else info.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
         if(listening)info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
                 | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
         else{
@@ -230,6 +235,7 @@ public final class VoiceService extends AccessibilityService {
                     System.currentTimeMillis(),link.elapsed())){
                 invalid++;plateState="mismatch";return;
             }
+            if(!LocalAudio.controlReady){cancel();return;}
             int action=gate.takeVerified(now,id,reread);
             if(action==NONE){invalid++;plateState="duplicate";return;}
             confirmed++;

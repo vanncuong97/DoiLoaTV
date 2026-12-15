@@ -1,7 +1,6 @@
 package vn.cuong.doiloa;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
 import java.io.ByteArrayOutputStream;
@@ -22,27 +21,24 @@ final class LocalAudio {
     private static final int CNXN=0x4e584e43, AUTH=0x48545541, OPEN=0x4e45504f;
     private static final int CLSE=0x45534c43, WRTE=0x45545257, OKAY=0x59414b4f;
     private static final byte[] EMPTY = new byte[0];
-    private static final Pattern RESULT = Pattern.compile("(?m)^DOILOA_RESULT=(0|1|10|11|20)\\r?$");
+    private static final Pattern RESULT = Pattern.compile("(?m)^DOILOA_RESULT=(0|1|10|11|20|30|31|34)\\r?$");
     private static final String[] ACTIONS = {"0","1","2","3"};
     private final Socket socket;
     private final DataInputStream input;
     private final OutputStream output;
     private boolean sentRequest;
 
-    static boolean supported(){
-        return "ladybird".equals(Build.DEVICE) && "MiTV-MOEU0".equals(Build.MODEL)
-                && Build.VERSION.SDK_INT==34;
-    }
+    static volatile boolean controlReady;
 
     static int run(Context app, int action, boolean authorize) {
         if (action<0 || action>ACTIONS.length-1 || (authorize && action!=Protocol.STATUS)
-                || !supported()) return Protocol.UNKNOWN;
+                || (action!=Protocol.STATUS && !controlReady)) return Protocol.UNKNOWN;
         return session(app,action,authorize,false);
     }
 
     // A foreground health check authenticates only. It cannot start a shell or show a key prompt.
     static int probe(){
-        return supported()?session(null,Protocol.STATUS,false,true):Protocol.UNKNOWN;
+        return session(null,Protocol.STATUS,false,true);
     }
     private static int session(Context app, int action, boolean authorize, boolean probeOnly){
         LocalIdentity key;
@@ -132,7 +128,7 @@ final class LocalAudio {
         private final long opened=SystemClock.elapsedRealtime();
 
         FinalQuery readFinal(int uid,long since) throws Exception {
-            if(cancelled || channel!=null || !supported())return null;
+            if(cancelled || channel!=null || !controlReady)return null;
             LocalIdentity key=LocalIdentity.get(false);
             if(key==null || cancelled)return null;
             Socket s=new Socket();
@@ -149,7 +145,7 @@ final class LocalAudio {
         }
         long elapsed(){return SystemClock.elapsedRealtime()-opened;}
         boolean stopOnce(FinalQuery verified,long checked) throws Exception {
-            if(cancelled || result==null || result!=verified || channel==null)return false;
+            if(!controlReady || cancelled || result==null || result!=verified || channel==null)return false;
             result=null;
             long age=SystemClock.elapsedRealtime()-checked;
             if(age<0 || age>120 || !verified.valid(System.currentTimeMillis(),elapsed()))return false;
@@ -208,6 +204,8 @@ final class LocalAudio {
                 Matcher match=RESULT.matcher(result.toString("UTF-8"));
                 if (!match.find()) break;
                 int code=Integer.parseInt(match.group(1));
+                if (match.find()) break;
+                if ((code==Protocol.TV || code==Protocol.OPTICAL) && action<Protocol.TOGGLE && action!=code) break;
                 if (code==10 || code==11) {
                     if (action!=Protocol.TOGGLE && action!=code-Protocol.CHANGED) break;
                 }

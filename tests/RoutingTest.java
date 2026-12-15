@@ -38,6 +38,21 @@ public final class RoutingTest {
         verify(!AudioEngine.routeMatches(1,oldDevice+input.replace("RECORD","UNKNOWN"),idle,audio));
         verify(!AudioEngine.routeMatches(1,oldDevice+input,idle.replace(optical,speaker),audio));
         verify(!AudioEngine.routeMatches(1,oldDevice+input,idle+"Global active count: 1\\n",audio));
-        System.out.println("21 routing checks OK");
+        verify(!AudioEngine.routeMatches(1,now.replace("mute: 0","mute: 2"),"",audio));
+        verify(!AudioEngine.routeMatches(0,now,"",tv));
+        verify(!AudioEngine.routeMatches(1,oldDevice+"current selected device: 0x2("+speaker+")\n",idle,audio));
+        verify(!AudioEngine.routeMatches(1,now.replace("("+optical+")","("+optical+") + speaker"),"",audio));
+        verify(!AudioEngine.routeMatches(-1,oldDevice,idle,audio));
+        verify(!AudioEngine.routeMatches(1,"",idle,audio));
+        String attribution="Package android does not belong to 2000";
+        String provider="com.android.providers.settings.SettingsProvider.mutateGlobalSetting(";
+        verify(!AudioEngine.settingsSideEffect(null,"other"));
+        verify(!AudioEngine.settingsSideEffect(new SecurityException(attribution),"other"));
+        verify(!AudioEngine.settingsSideEffect(new SecurityException("MODIFY_AUDIO_ROUTING",new Throwable(provider)),"other"));
+        verify(!AudioEngine.settingsSideEffect(new SecurityException(attribution,new Throwable("IAudioService")),"other"));
+        verify(AudioEngine.settingsSideEffect(new SecurityException(attribution,new Throwable(provider)),"other"));
+        verify(AudioEngine.settingsSideEffect(new SecurityException(attribution),"V816.0.25.12.21.ULBMIXM"));
+        verify(!AudioEngine.settingsSideEffect(new SecurityException("Permission denied"),"V816.0.25.12.21.ULBMIXM"));
+        System.out.println("34 routing checks OK");
     }
 }

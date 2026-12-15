@@ -14,7 +14,7 @@ public class ConnectionStatusTest {
 
     private static void expectResults(ConnectionStatus expected, int... codes) {
         for (int code : codes) {
-            expect("ADB result " + code, expected, adb(true, false, false, code));
+            expect("ADB result " + code, expected, adb(false, false, code));
         }
     }
 
@@ -25,9 +25,8 @@ public class ConnectionStatusTest {
         expect("binding", CONNECTING, accessibility(false, true, 5999));
         expect("binding timeout", LOST, accessibility(false, true, 6000));
 
-        expect("unsupported TV", UNSUPPORTED, adb(false, true, true, Protocol.LINK_READY));
-        expect("pairing", CONFIRM, adb(true, true, true, Protocol.PAIR));
-        expect("connecting", CONNECTING, adb(true, false, true, Protocol.LINK_READY));
+        expect("pairing", CONFIRM, adb(true, true, Protocol.PAIR));
+        expect("connecting", CONNECTING, adb(false, true, Protocol.LINK_READY));
         expectResults(CONNECTED, Protocol.LINK_READY, Protocol.TV, Protocol.OPTICAL,
                 Protocol.CHANGED, Protocol.CHANGED + Protocol.OPTICAL);
         expectResults(PAIR, Protocol.PAIR);
@@ -35,6 +34,29 @@ public class ConnectionStatusTest {
         expectResults(OFFLINE, Protocol.OFFLINE);
         expectResults(UNVERIFIED, Protocol.UNKNOWN, Protocol.BUSY, Protocol.TOGGLE, Protocol.STATUS, -1, 99);
 
+        expectResults(CONNECTED, Protocol.API_MISSING, Protocol.ROUTE_UNVERIFIED, Protocol.NEED_TV,
+                Protocol.NEED_OPTICAL, Protocol.NO_HAL_ROUTE);
+        for (int start : new int[]{Protocol.TV, Protocol.OPTICAL}) {
+            int seen = RouteSupport.observe(0, start);
+            if (RouteSupport.assess(true, seen, start) != start) throw new AssertionError("tested TV");
+            int missing = start == 0 ? Protocol.NEED_OPTICAL : Protocol.NEED_TV;
+            if (RouteSupport.assess(false, seen, start) != missing
+                    || RouteSupport.observe(seen,start) != seen) throw new AssertionError("one path");
+            for(int error : new int[]{20,21,22,23,24,25,30,31,32,33,34}) {
+                if (RouteSupport.observe(seen,error)!=seen || Protocol.verified(error)
+                        || RouteSupport.assess(true,3,error)!=error) throw new AssertionError("unsafe "+error);
+                checks++;
+            }
+            seen = RouteSupport.observe(seen, 1-start);
+            if (seen != 3 || RouteSupport.assess(false, seen, 1-start) != 1-start)
+                throw new AssertionError("both paths");
+            checks+=3;
+        }
+        if (RouteSupport.previous("new","old",3)!=0 || RouteSupport.previous("same","same",3)!=3
+                || RouteSupport.previous("unknown","unknown",3)!=0 || RouteSupport.previous("x","x",7)!=0
+                || RouteSupport.tested("ladybird","Other",34) || RouteSupport.tested("ladybird","MiTV-MOEU0",35)
+                || !RouteSupport.tested("ladybird","MiTV-MOEU0",34)) throw new AssertionError("firmware");
+        checks+=7;
         for (ConnectionStatus status : ConnectionStatus.values()) {
             if (status.label.trim().isEmpty() || status.ready != (status == ACTIVE || status == CONNECTED)
                     || status.pending() != (status == CONNECTING || status == CONFIRM)) {

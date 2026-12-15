@@ -22,7 +22,8 @@ public final class ControlReceiver extends BroadcastReceiver {
                     + " local=" + AudioControl.lastLocal + " pending=" + AudioControl.pairing;
             if (action == Protocol.STATUS) {
                 Buttons buttons = new Buttons(context);
-                state += " service=" + VoiceService.connected()
+                state += " audio=" + (LocalAudio.controlReady ? "READY" : "BLOCKED")
+                        + " service=" + VoiceService.connected()
                         + " toggle=" + buttons.keyFor(Protocol.TOGGLE)
                         + " tv=" + buttons.keyFor(Protocol.TV)
                         + " optical=" + buttons.keyFor(Protocol.OPTICAL) + " voice=" + VoiceService.state();

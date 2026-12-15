@@ -1,6 +1,8 @@
 package vn.cuong.doiloa;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -43,6 +45,7 @@ final class AudioControl {
                 fingerprint = "";
                 via = "OFFLINE";
                 lastLocal = Protocol.PAIR;
+                setReady(false);
                 MAIN.post(() -> callback.done(Protocol.PAIR));
             } catch (Exception failure) {
                 MAIN.post(() -> callback.done(Protocol.KEY_ERROR));
@@ -51,7 +54,7 @@ final class AudioControl {
     }
 
     static void authorize(Context context, Callback callback) {
-        if (!LocalAudio.supported() || pairing || SWITCHING.get() || fingerprint.isEmpty()) {
+        if (pairing || SWITCHING.get() || fingerprint.isEmpty()) {
             if (callback != null) callback.done(Protocol.BUSY);
             return;
         }
@@ -69,6 +72,11 @@ final class AudioControl {
     static void probe(Callback callback){
         WORKER.execute(()->{
             int result=(pairing || SWITCHING.get())?Protocol.BUSY:LocalAudio.probe();
+            if(unavailable(result)){
+                lastLocal=result;
+                via="OFFLINE";
+                setReady(false);
+            }
             MAIN.post(()->callback.done(result));
         });
     }
@@ -76,10 +84,32 @@ final class AudioControl {
     private static boolean unavailable(int result) {
         return result == Protocol.OFFLINE || result == Protocol.PAIR || result == Protocol.KEY_ERROR;
     }
+    private static void setReady(boolean ready) {
+        if (LocalAudio.controlReady == ready) return;
+        LocalAudio.controlReady = ready;
+        MAIN.post(VoiceService::capabilityChanged);
+    }
+
+    // Serialized on WORKER. Only verified passive observations count. Never probe by switching.
+    private static int assess(Context app, int status) {
+        if (status != Protocol.TV && status != Protocol.OPTICAL) return status;
+        if (RouteSupport.tested(Build.DEVICE, Build.MODEL, Build.VERSION.SDK_INT)) return status;
+        SharedPreferences prefs = app.getSharedPreferences("route_support", Context.MODE_PRIVATE);
+        String build = Build.FINGERPRINT;
+        int before = RouteSupport.previous(build, prefs.getString("firmware", ""), prefs.getInt("seen", 0));
+        int seen = RouteSupport.observe(before, status);
+        if (seen != before)
+            prefs.edit().putString("firmware", build).putInt("seen", seen).apply();
+        return RouteSupport.assess(false, seen, status);
+    }
+
     private static int local(Context app, int action, boolean authorize) {
+        if (action != Protocol.STATUS && !LocalAudio.controlReady) return lastLocal;
         int result = LocalAudio.run(app,action,authorize);
+        if (action == Protocol.STATUS) result = assess(app, result);
         lastLocal = result;
         via = unavailable(result) ? "OFFLINE" : result==Protocol.UNKNOWN ? "UNVERIFIED" : "LOCAL";
+        setReady(Protocol.verified(result));
         return result;
     }
 
@@ -90,7 +120,7 @@ final class AudioControl {
             WORKER.execute(() -> {
                 int result = local(app,Protocol.STATUS,false);
                 android.util.Log.i("DoiLoaLocal","Remote service local check = "+result);
-                if (result == Protocol.OFFLINE && attempt < 3) warmUp(app,attempt+1);
+                if ((result == Protocol.OFFLINE || result == Protocol.ROUTE_UNVERIFIED) && attempt < 3) warmUp(app,attempt+1);
             });
         }, 1300L << attempt);
     }
@@ -137,6 +167,10 @@ final class AudioControl {
     }
     private static void request(Context context,int action,VoiceService service,Callback callback){
         boolean change = action != Protocol.STATUS;
+        if (change && !LocalAudio.controlReady) {
+            if (callback != null) callback.done(lastLocal);
+            return;
+        }
         if (pairing || (change && !SWITCHING.compareAndSet(false, true))) {
             if (callback != null) callback.done(Protocol.BUSY);
             return;
@@ -152,7 +186,8 @@ final class AudioControl {
             int result = local(app,action,false);
             MAIN.post(() -> {
                 if (change) SWITCHING.set(false);
-                if (change)announce(app,result,service,ticket);
+                if (change && !Protocol.verified(result)) warmUp(app,0);
+                if (change && Protocol.verified(result)) announce(app,result,service,ticket);
                 if (callback != null) callback.done(result);
             });
         });

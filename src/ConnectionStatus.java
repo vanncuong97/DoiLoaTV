@@ -5,8 +5,7 @@ enum ConnectionStatus {
     ACTIVE("Hoạt động", true), CONNECTED("Đã kết nối", true),
     CONNECTING("Đang kết nối"), CONFIRM("Chờ xác nhận"),
     DISABLED("Chưa bật"), LOST("Mất kết nối"), OFFLINE("Chưa kết nối"),
-    PAIR("Cần cấp quyền"), KEY_ERROR("Lỗi khóa"), UNVERIFIED("Chưa xác minh"),
-    UNSUPPORTED("TV chưa hỗ trợ");
+    PAIR("Cần cấp quyền"), KEY_ERROR("Lỗi khóa"), UNVERIFIED("Chưa xác minh");
 
     final String label;
     final boolean ready;
@@ -19,13 +18,14 @@ enum ConnectionStatus {
         if(!enabled)return DISABLED;
         return bindAgeMs<6000?CONNECTING:LOST;
     }
-    static ConnectionStatus adb(boolean supported, boolean pairing, boolean connecting, int result){
-        if(!supported)return UNSUPPORTED;
+    static ConnectionStatus adb(boolean pairing, boolean connecting, int result){
         if(pairing)return CONFIRM;
         if(connecting)return CONNECTING;
         switch(result){
             case Protocol.TV: case Protocol.OPTICAL:
             case Protocol.CHANGED: case Protocol.CHANGED+Protocol.OPTICAL:
+            case Protocol.API_MISSING: case Protocol.ROUTE_UNVERIFIED: case Protocol.NO_HAL_ROUTE:
+            case Protocol.NEED_TV: case Protocol.NEED_OPTICAL:
             case Protocol.LINK_READY:return CONNECTED;
             case Protocol.PAIR:return PAIR;
             case Protocol.KEY_ERROR:return KEY_ERROR;
