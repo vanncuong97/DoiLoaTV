@@ -102,6 +102,48 @@ public class TransportTest {
         try{exchange.invoke(wrong.connection(),2,FinalQuery.request(10073,1797246851070L),System.currentTimeMillis()+1000);
             throw new AssertionError();
         }catch(InvocationTargetException fail){require(fail.getCause() instanceof IOException);}
+        // Open a second connection with no permission to offer a public key.
+        for(int k=0;k<7;k++) {
+            Memory m=new Memory(); LocalIdentity id=new LocalIdentity();
+            if(k!=0)m.msg("AUTH",1,0,k==1?"short":"00000000000000000000");
+            if(k==2)m.msg("AUTH",1,0,"11111111111111111111");
+            m.msg("CNXN",0x01000000,4096,k==3?"bootloader::test":"device::test");
+            if(k>=4){
+                byte[] bytes=m.replies.toByteArray();m.replies.reset();
+                if(k==4)bytes[20]^=1;
+                if(k==5)bytes[16]^=1;
+                m.replies.write(bytes,0,bytes.length-(k==6?1:0));
+            }
+            try{require(!(boolean)auth.invoke(m.connection(),id,false));}
+            catch(InvocationTargetException e){require(e.getCause() instanceof IOException);}
+            require(id.offers==0 && !m.sent.toString("US-ASCII").contains("OPEN"));
+        }
+        Memory expired=new Memory();
+        try{exchange.invoke(expired.connection(),7,"echo test",0L);throw new AssertionError();}
+        catch(InvocationTargetException e){require(e.getCause() instanceof IOException);}
+        require(expired.sent.size()==0);
+        class TimeoutSocket extends Memory {
+            int limit;
+            @Override public void setSoTimeout(int ms){limit=ms;}
+            @Override public InputStream getInputStream(){return new InputStream(){
+                public int read()throws IOException{require(limit>0 && limit<=9000);throw new java.net.SocketTimeoutException();}
+            };}
+        }
+        TimeoutSocket slow=new TimeoutSocket();
+        try{require((int)audio.invoke(slow.connection(),APK,Protocol.TOGGLE)==Protocol.UNKNOWN);}
+        catch(InvocationTargetException e){require(e.getCause() instanceof java.net.SocketTimeoutException);}
+        String one=slow.sent.toString("US-ASCII");
+        require(one.indexOf("OPEN")==0 && one.indexOf("OPEN",4)<0);
+        int[] count={0};
+        require(LocalAudio.confirmReuse(0,()->{count[0]++;return Protocol.PAIR;})==Protocol.NOT_SAVED);
+        require(count[0]==2);
+        count[0]=0;
+        require(LocalAudio.confirmReuse(1,()->++count[0]==1?Protocol.PAIR:Protocol.LINK_READY)==1);
+        require(count[0]==2);
+        for(int code:new int[]{0,1,20,29,30,31,34})
+            require(LocalAudio.confirmReuse(code,()->Protocol.LINK_READY)==code);
+        for(int failure:new int[]{21,24,28})
+            require(LocalAudio.confirmReuse(0,()->failure)==failure);
         System.out.println(TransportTest.checks+" transport checks OK");
     }
 }

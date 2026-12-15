@@ -31,6 +31,10 @@ public class ConnectionStatusTest {
                 Protocol.CHANGED, Protocol.CHANGED + Protocol.OPTICAL);
         expectResults(PAIR, Protocol.PAIR);
         expectResults(KEY_ERROR, Protocol.KEY_ERROR);
+        expectResults(TEMPORARY, Protocol.NOT_SAVED);
+        expectResults(UNCONFIRMED, Protocol.CONFIRM_LOST);
+        expectResults(INCOMPATIBLE, Protocol.UNSUPPORTED_ADB);
+        expectResults(CONNECTED, Protocol.AUDIO_PENDING);
         expectResults(OFFLINE, Protocol.OFFLINE);
         expectResults(UNVERIFIED, Protocol.UNKNOWN, Protocol.BUSY, Protocol.TOGGLE, Protocol.STATUS, -1, 99);
 
@@ -42,7 +46,7 @@ public class ConnectionStatusTest {
             int missing = start == 0 ? Protocol.NEED_OPTICAL : Protocol.NEED_TV;
             if (RouteSupport.assess(false, seen, start) != missing
                     || RouteSupport.observe(seen,start) != seen) throw new AssertionError("one path");
-            for(int error : new int[]{20,21,22,23,24,25,30,31,32,33,34}) {
+            for(int error : new int[]{20,21,22,23,24,25,26,27,28,29,30,31,32,33,34}) {
                 if (RouteSupport.observe(seen,error)!=seen || Protocol.verified(error)
                         || RouteSupport.assess(true,3,error)!=error) throw new AssertionError("unsafe "+error);
                 checks++;

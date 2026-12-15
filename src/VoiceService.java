@@ -155,7 +155,8 @@ public final class VoiceService extends AccessibilityService {
         }catch(Exception ignored){googleUid=-1;}
         active=this;
         NoticeReader.defaults(this);
-        AudioControl.warmUp(this,0);
+        AudioControl.stopRecovery();
+        AudioControl.recover(this);
         refresh();
     }
     private static void refresh(){
@@ -201,6 +202,7 @@ public final class VoiceService extends AccessibilityService {
         boolean sent=false;
         try{
             if(answer==null){
+                if(ioError)AudioControl.recover(this);
                 missed++;plateState=ioError?"unavailable":"notFinal";return;
             }
             long start=SystemClock.uptimeMillis();
@@ -273,6 +275,7 @@ public final class VoiceService extends AccessibilityService {
         buttons=null;
         if(active==this){
             active=null;
+            AudioControl.stopRecovery();
             if(notice!=null){notice.close();notice=null;}
         }
         refresh();
@@ -425,7 +428,7 @@ public final class VoiceService extends AccessibilityService {
         AudioControl.requestVoice(this,action,result->{
             lastResult=result;
             if(result==Protocol.CHANGED || result==Protocol.CHANGED+1)ok++;
-            if(screen!=null)screen.voiceResult(result);
+            if(active==this && screen!=null)screen.voiceResult(result);
         });
     }
 }

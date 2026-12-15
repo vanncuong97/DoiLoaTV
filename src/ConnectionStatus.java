@@ -5,6 +5,7 @@ enum ConnectionStatus {
     ACTIVE("Hoạt động", true), CONNECTED("Đã kết nối", true),
     CONNECTING("Đang kết nối"), CONFIRM("Chờ xác nhận"),
     DISABLED("Chưa bật"), LOST("Mất kết nối"), OFFLINE("Chưa kết nối"),
+    TEMPORARY("Chưa lưu khóa"), UNCONFIRMED("Chưa cho phép"), INCOMPATIBLE("Không tương thích"),
     PAIR("Cần cấp quyền"), KEY_ERROR("Lỗi khóa"), UNVERIFIED("Chưa xác minh");
 
     final String label;
@@ -26,7 +27,10 @@ enum ConnectionStatus {
             case Protocol.CHANGED: case Protocol.CHANGED+Protocol.OPTICAL:
             case Protocol.API_MISSING: case Protocol.ROUTE_UNVERIFIED: case Protocol.NO_HAL_ROUTE:
             case Protocol.NEED_TV: case Protocol.NEED_OPTICAL:
-            case Protocol.LINK_READY:return CONNECTED;
+            case Protocol.AUDIO_PENDING: case Protocol.LINK_READY:return CONNECTED;
+            case Protocol.NOT_SAVED:return TEMPORARY;
+            case Protocol.CONFIRM_LOST:return UNCONFIRMED;
+            case Protocol.UNSUPPORTED_ADB:return INCOMPATIBLE;
             case Protocol.PAIR:return PAIR;
             case Protocol.KEY_ERROR:return KEY_ERROR;
             case Protocol.OFFLINE:return OFFLINE;

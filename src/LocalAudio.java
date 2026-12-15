@@ -26,24 +26,56 @@ final class LocalAudio {
     private final Socket socket;
     private final DataInputStream input;
     private final OutputStream output;
-    private boolean sentRequest;
+    private boolean authenticated, waitingForOwner;
+    private static final Object PROMPT_LOCK=new Object();
+    private static Socket pendingPrompt;
+    // This only closes the socket blocked on a user decision. It never closes an audio command.
+    static void cancelPrompt(){
+        synchronized(PROMPT_LOCK){
+            if(pendingPrompt!=null){
+                try{pendingPrompt.close();}catch(IOException ignored){}
+                pendingPrompt=null;
+            }
+        }
+    }
+    private static final class UnsupportedPeer extends IOException {}
 
     static volatile boolean controlReady;
 
     static int run(Context app, int action, boolean authorize) {
         if (action<0 || action>ACTIONS.length-1 || (authorize && action!=Protocol.STATUS)
                 || (action!=Protocol.STATUS && !controlReady)) return Protocol.UNKNOWN;
-        return session(app,action,authorize,false);
+        int result=session(app,action,authorize,false);
+        // A one-time grant can make the first STATUS succeed and the next command fail.
+        // Verify reuse without sending the public key again, and never replay a change.
+        if(!authorize || Protocol.needsSetup(result))return result;
+        return confirmReuse(result, LocalAudio::probe);
+    }
+    interface Probe { int check(); }
+    static int confirmReuse(int result, Probe probe){
+        int fresh=probe.check();
+        if(fresh==Protocol.PAIR){
+            // Some devices persist the approved key asynchronously.
+            try { Thread.sleep(350); } catch(InterruptedException ex){
+                Thread.currentThread().interrupt();return Protocol.UNKNOWN;
+            }
+            fresh=probe.check();
+        }
+        if(fresh==Protocol.LINK_READY)return result;
+        return fresh==Protocol.PAIR ? Protocol.NOT_SAVED : fresh;
     }
 
     // A foreground health check authenticates only. It cannot start a shell or show a key prompt.
     static int probe(){
-        return session(null,Protocol.STATUS,false,true);
+        int result=session(null,Protocol.STATUS,false,true);
+        // One transient timeout must not disable a working remote.
+        return result==Protocol.OFFLINE ? session(null,Protocol.STATUS,false,true) : result;
     }
     private static int session(Context app, int action, boolean authorize, boolean probeOnly){
         LocalIdentity key;
         try {
-            key=LocalIdentity.get(authorize);
+            // Only inspect() may create the key whose fingerprint was displayed.
+            key=LocalIdentity.get(false);
             if (key==null) return Protocol.PAIR;
         } catch(Exception err) {
             Log.w("DoiLoaLocal","key: "+err.getClass().getSimpleName());
@@ -53,18 +85,22 @@ final class LocalAudio {
         try (Socket socket=new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127,0,0,1}),5555),1300);
             socket.setTcpNoDelay(true);
-            socket.setSoTimeout(probeOnly?1200:3000);
+            socket.setSoTimeout(3000);
             connection=new LocalAudio(socket);
             if (!connection.authenticate(key,authorize)) return Protocol.PAIR;
+            connection.authenticated=true;
             if(probeOnly)return Protocol.LINK_READY;
             return connection.audio(app.getApplicationInfo().sourceDir, action);
+        } catch(UnsupportedPeer err) {
+            return Protocol.UNSUPPORTED_ADB;
         } catch(java.security.GeneralSecurityException err) {
             Log.w("DoiLoaLocal","sign: "+err.getClass().getSimpleName());
             return Protocol.KEY_ERROR;
         } catch(Exception err) {
             Log.w("DoiLoaLocal","session: "+err.getClass().getSimpleName());
             // Never repeat a switch if the result was lost after sending the request.
-            return connection!=null && connection.sentRequest ? Protocol.UNKNOWN : Protocol.OFFLINE;
+            if(connection!=null && connection.waitingForOwner)return Protocol.CONFIRM_LOST;
+            return connection!=null && connection.authenticated ? Protocol.AUDIO_PENDING : Protocol.OFFLINE;
         }
     }
     private LocalAudio(Socket s) throws IOException {
@@ -104,18 +140,27 @@ final class LocalAudio {
     private boolean authenticate(LocalIdentity key, boolean authorize) throws Exception {
         send(CNXN,0x01000000,4096,"host::\0".getBytes(StandardCharsets.US_ASCII));
         Packet p=read();
-        if (p.cmd!=AUTH || p.a!=1 || p.bytes.length!=20) throw new IOException("Expected secure ADB");
+        if (p.cmd!=AUTH || p.a!=1 || p.b!=0 || p.bytes.length!=20) throw new UnsupportedPeer();
         send(AUTH,2,0,key.sign(p.bytes));
         p=read();
-        if (p.cmd==AUTH && p.a==1 && p.bytes.length==20) {
+        if (p.cmd==AUTH && p.a==1 && p.b==0 && p.bytes.length==20) {
             // Only the explicit setup action may show Android's authorization dialog.
             if (!authorize) return false;
             socket.setSoTimeout(90000);
-            send(AUTH,3,0,key.publicMessage());
-            p=read();
+            waitingForOwner=true;
+            synchronized(PROMPT_LOCK){pendingPrompt=socket;}
+            try{
+                send(AUTH,3,0,key.publicMessage());
+                p=read();
+            }finally{
+                synchronized(PROMPT_LOCK){if(pendingPrompt==socket)pendingPrompt=null;}
+            }
         }
-        if(p.cmd!=CNXN) return false;
-        return new String(p.bytes,StandardCharsets.UTF_8).startsWith("device::");
+        if(waitingForOwner && p.cmd!=CNXN)throw new IOException("Authorization not confirmed");
+        if(p.cmd!=CNXN || p.a<0x01000000 || p.b<=0
+                || !new String(p.bytes,StandardCharsets.UTF_8).startsWith("device::"))throw new UnsupportedPeer();
+        waitingForOwner=false;
+        return true;
     }
 
     /** One bounded read and at most one conditional stop over the same local connection.
@@ -253,13 +298,14 @@ final class LocalAudio {
         if(!apk.matches("/data/app/(?:[A-Za-z0-9_~+=.-]+/)?vn\\.cuong\\.doiloa-[A-Za-z0-9_=.-]+/base\\.apk"))
             throw new IOException("Unexpected install location");
         String message="shell:CLASSPATH='"+apk+"' /system/bin/app_process /system/bin vn.cuong.doiloa.Once "+ACTIONS[action]+"\0";
-        socket.setSoTimeout(8500);
-        sentRequest=true;
         send(OPEN,1,0,message.getBytes(StandardCharsets.US_ASCII));
         int remote=0;
         ByteArrayOutputStream result=new ByteArrayOutputStream();
         long stop=SystemClock.elapsedRealtime()+9000;
-        for(int i=0; i<48 && SystemClock.elapsedRealtime()<stop; i++) {
+        for(int i=0; i<48; i++) {
+            long left=stop-SystemClock.elapsedRealtime();
+            if(left<=0)break;
+            socket.setSoTimeout((int)Math.min(left,8500));
             Packet p=read();
             if (p.b!=1) break;
             if (p.cmd==OKAY && remote==0 && p.a!=0) {remote=p.a;continue;}

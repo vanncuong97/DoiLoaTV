@@ -20,6 +20,13 @@ final class AudioControl {
     static volatile int lastLocal = Protocol.PAIR;
     static volatile boolean pairing;
     private static volatile String fingerprint = "";
+    private static final Runnable closeUnconfirmed=()->{
+        if(pairing && VoiceService.screen!=null)LocalAudio.cancelPrompt();
+    };
+    static void returnedToScreen(boolean visible){
+        MAIN.removeCallbacks(closeUnconfirmed);
+        if(visible && pairing)MAIN.postDelayed(closeUnconfirmed,4500);
+    }
     interface KeyCallback { void done(String fp); }
 
     static void inspect(KeyCallback callback) {
@@ -38,10 +45,11 @@ final class AudioControl {
     }
 
     static void forget(Callback callback) {
-        if (pairing || SWITCHING.get()) return;
+        if (pairing || SWITCHING.get()) {callback.done(Protocol.BUSY);return;}
         WORKER.execute(() -> {
             try {
                 LocalIdentity.forget();
+                MAIN.post(AudioControl::stopRecovery);
                 fingerprint = "";
                 via = "OFFLINE";
                 lastLocal = Protocol.PAIR;
@@ -53,18 +61,25 @@ final class AudioControl {
         });
     }
 
-    static void authorize(Context context, Callback callback) {
-        if (pairing || SWITCHING.get() || fingerprint.isEmpty()) {
+    static void authorize(Context context, String displayed, Callback callback) {
+        if (pairing || SWITCHING.get() || fingerprint.isEmpty() || !fingerprint.equals(displayed)) {
             if (callback != null) callback.done(Protocol.BUSY);
             return;
         }
         pairing = true;
         Context app = context.getApplicationContext();
         WORKER.execute(() -> {
-            int result = local(app, Protocol.STATUS, true);
+            int result;
+            try {
+                LocalIdentity key=LocalIdentity.get(false);
+                result=key!=null && displayed.equals(key.fingerprint())
+                        ? local(app,Protocol.STATUS,true) : publish(Protocol.KEY_ERROR);
+            } catch(Exception invalidKey){result=publish(Protocol.KEY_ERROR);}
+            final int confirmed=result;
             MAIN.post(() -> {
+                MAIN.removeCallbacks(closeUnconfirmed);
                 pairing = false;
-                callback.done(result);
+                callback.done(confirmed);
             });
         });
     }
@@ -87,18 +102,11 @@ final class AudioControl {
     static void probe(Callback callback){
         WORKER.execute(()->{
             int result=(pairing || SWITCHING.get())?Protocol.BUSY:LocalAudio.probe();
-            if(unavailable(result)){
-                lastLocal=result;
-                via="OFFLINE";
-                setReady(false);
-            }
+            if(Protocol.needsSetup(result))publish(result);
             MAIN.post(()->callback.done(result));
         });
     }
 
-    private static boolean unavailable(int result) {
-        return result == Protocol.OFFLINE || result == Protocol.PAIR || result == Protocol.KEY_ERROR;
-    }
     private static void setReady(boolean ready) {
         if (LocalAudio.controlReady == ready) return;
         LocalAudio.controlReady = ready;
@@ -118,26 +126,66 @@ final class AudioControl {
         return RouteSupport.assess(false, seen, status);
     }
 
+    private static int check(Context app, int action, boolean authorize) {
+        try {
+            int result=LocalAudio.run(app,action,authorize);
+            return action==Protocol.STATUS ? assess(app,result) : result;
+        } catch(RuntimeException unavailable){
+            android.util.Log.w("DoiLoaLocal","Check: "+unavailable.getClass().getSimpleName());
+            return Protocol.UNKNOWN;
+        }
+    }
     private static int local(Context app, int action, boolean authorize) {
-        if (action != Protocol.STATUS && !LocalAudio.controlReady) return lastLocal;
-        int result = LocalAudio.run(app,action,authorize);
-        if (action == Protocol.STATUS) result = assess(app, result);
-        lastLocal = result;
-        via = unavailable(result) ? "OFFLINE" : result==Protocol.UNKNOWN ? "UNVERIFIED" : "LOCAL";
-        setReady(Protocol.verified(result));
+        if (action!=Protocol.STATUS && !LocalAudio.controlReady)return Protocol.UNKNOWN;
+        return publish(check(app,action,authorize));
+    }
+    private static int publish(int result){
+        record(result);
+        MAIN.post(()->{
+            if(lastLocal!=result)return;
+            if(Protocol.retryable(result))recover(VoiceService.active);
+            else stopRecovery();
+        });
         return result;
     }
+    private static void record(int result){
+        lastLocal=result;
+        via=Protocol.needsSetup(result)?"OFFLINE":result==Protocol.UNKNOWN?"UNVERIFIED":"LOCAL";
+        setReady(Protocol.verified(result));
+    }
 
-    static void warmUp(Context context, int attempt) {
-        Context app = context.getApplicationContext();
-        MAIN.postDelayed(() -> {
-            if (!VoiceService.connected() || pairing || SWITCHING.get()) return;
-            WORKER.execute(() -> {
-                int result = local(app,Protocol.STATUS,false);
-                android.util.Log.i("DoiLoaLocal","Remote service local check = "+result);
-                if ((result == Protocol.OFFLINE || result == Protocol.ROUTE_UNVERIFIED) && attempt < 3) warmUp(app,attempt+1);
+    // One delayed job for the current binding. The worker is shared with manual actions.
+    private static final Recovery recovery=new Recovery();
+    private static Runnable scheduled;
+    static void stopRecovery(){
+        if(scheduled!=null)MAIN.removeCallbacks(scheduled);
+        scheduled=null;
+        recovery.reset();
+    }
+    static void recover(VoiceService owner){
+        if(owner==null || owner!=VoiceService.active)return;
+        long ticket=recovery.reserve();
+        if(ticket<0)return;
+        Context app=owner.getApplicationContext();
+        scheduled=()->{
+            if(!recovery.valid(ticket) || owner!=VoiceService.active)return;
+            WORKER.execute(()->{
+                if(!recovery.valid(ticket) || owner!=VoiceService.active)return;
+                int status=pairing || SWITCHING.get() ? Protocol.BUSY : check(app,Protocol.STATUS,false);
+                synchronized(recovery){
+                    if(!recovery.valid(ticket) || owner!=VoiceService.active)return;
+                    if(status!=Protocol.BUSY)record(status);
+                }
+                MAIN.post(()->{
+                    if(owner!=VoiceService.active || !recovery.valid(ticket))return;
+                    android.util.Log.i("DoiLoaLocal","Remote service local check = "+status);
+                    if(recovery.finish(ticket,status))recover(owner);
+                    if(status!=Protocol.BUSY && lastLocal==status && VoiceService.screen!=null)
+                        VoiceService.screen.recovered(status);
+                });
             });
-        }, 1300L << attempt);
+        };
+        MAIN.postDelayed(scheduled,recovery.delay());
     }
 
     private static long generation;
@@ -183,7 +231,7 @@ final class AudioControl {
     private static void request(Context context,int action,VoiceService service,Callback callback){
         boolean change = action != Protocol.STATUS;
         if (change && !LocalAudio.controlReady) {
-            if (callback != null) callback.done(lastLocal);
+            if (callback != null) callback.done(Protocol.verified(lastLocal)?Protocol.UNKNOWN:lastLocal);
             return;
         }
         if (pairing || (change && !SWITCHING.compareAndSet(false, true))) {
@@ -200,7 +248,6 @@ final class AudioControl {
             int result = local(app,action,false);
             MAIN.post(() -> {
                 if (change) SWITCHING.set(false);
-                if (change && !Protocol.verified(result)) warmUp(app,0);
                 if (change && Protocol.verified(result)) announce(app,result,service,ticket);
                 if (callback != null) callback.done(result);
             });
