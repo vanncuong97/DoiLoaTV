@@ -1,18 +1,18 @@
 <p align="center"><img src="res/drawable-nodpi/banner.png" alt="Audio Switch trên Xiaomi Google TV" width="460"></p>
 
-# Audio Switch 3.6
+# Audio Switch 3.7
 
 Chuyển giữa loa tích hợp và cổng quang S/PDIF khi đang xem TV. Dùng phím remote, nút micro Google hoặc mở ứng dụng. Lệnh chuyển loa chạy nền, không mở Cài đặt và không gửi lệnh tạm dừng video.
 
 **Yêu cầu** — Android TV hoặc Google TV từ Android 14 (API 34), có ADB yêu cầu xác thực tại `127.0.0.1:5555`. Từ bản 3.5, ứng dụng cho phép kết nối ADB trên các mẫu TV khác và kiểm tra riêng khả năng điều khiển âm thanh. Đã thử tính năng chuyển loa trên Xiaomi MiTV-MOEU0 (`ladybird`) chạy Android 14.
 
-[**Tải APK 3.6 đã ký**](releases/v3.6/AudioSwitch-3.6.apk) · [Đối chiếu SHA-256](releases/v3.6/SHA256SUMS.txt)
+[**Tải APK 3.7 đã ký**](releases/v3.7/AudioSwitch-3.7.apk) · [Đối chiếu SHA-256](releases/v3.7/SHA256SUMS.txt)
 
 Từ bản 3.4, **Đổi loa** có tên mới là **Audio Switch** trên màn hình chính và trong mục Trợ năng. Ứng dụng giữ nguyên tên gói `vn.cuong.doiloa`, biểu tượng [Loa hai chiều](tools/DoiLoa-01.svg) và các lệnh tiếng Việt, kể cả “Đổi loa”.
 
 ## Cài đặt và nâng cấp
 
-1. Khi nâng cấp từ bản 2.9, 3.0, 3.1, 3.2, 3.3, 3.4 hoặc 3.5 cùng chữ ký, cài đè để giữ phím, trạng thái bật tắt và khóa ADB. Không gỡ bản cũ. Với ADB, chọn đúng TV bằng `adb devices -l`, sau đó chạy `adb -s SERIAL install -r releases/v3.6/AudioSwitch-3.6.apk` với SERIAL của TV.
+1. Khi nâng cấp từ bản 2.9, 3.0, 3.1, 3.2, 3.3, 3.4, 3.5 hoặc 3.6 cùng chữ ký, cài đè để giữ phím, trạng thái bật tắt và khóa ADB. Không gỡ bản cũ. Với ADB, chọn đúng TV bằng `adb devices -l`, sau đó chạy `adb -s SERIAL install -r releases/v3.7/AudioSwitch-3.7.apk` với SERIAL của TV.
 2. Mở **Audio Switch**. Nếu chưa kết nối, TV cần hỗ trợ ADB có xác thực trên cổng 5555. Chọn **Kết nối ADB** rồi đối chiếu mã khóa hiện trên TV với mã mà Audio Switch vừa hiển thị. Nếu thấy trùng và tin tưởng ứng dụng, chọn **Luôn cho phép** để kết nối được ở các lần sau. Chỉ duy trì ADB trên mạng tin cậy. Không cần máy tính sau khi kết nối thành công.
 3. Vào **Trợ năng → Audio Switch**. Từ bản 3.0, ứng dụng chỉ đăng ký một dịch vụ cho phím tắt, thông báo và lệnh nói. Nếu Android giữ quyền của dịch vụ giọng nói cũ thì không cần bật lại. Nếu nâng cấp từ bản chỉ bật dịch vụ phím, hãy kiểm tra mục này.
 4. **Phím remote** có ba dòng. Chọn một dòng rồi nhấn nút muốn gán. Nhấn OK lần nữa để bỏ gán, hoặc Quay lại để hủy. App sẽ hỏi trước khi chuyển một phím đã dùng sang tác vụ khác.
@@ -54,7 +54,7 @@ Nút micro vẫn thuộc Google. Audio Switch không tự thu âm, không lưu c
 
 ## Âm thanh thông báo
 
-Bốn tệp Ogg Vorbis trong [res/raw](res/raw) có một kênh, tần số 24 kHz. Giọng nữ Quỳnh Anh được tổng hợp trên máy tính bằng [TinyVoca-Vi v0.2.2](https://huggingface.co/datmt24/tiny-voca-vi) của datmt24, dựa trên các giọng mẫu [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo). APK chỉ chứa các câu đọc đã tạo. Không cần cài mô hình, tải dữ liệu giọng hay cấp quyền micro. Giấy phép mô hình [Apache 2.0](https://huggingface.co/datmt24/tiny-voca-vi/blob/main/LICENSE).
+Bốn câu tiếng Việt trong [res/raw](res/raw) được xuất trực tiếp từ bộ đọc Google trên Android bằng giọng `vi-vn-x-gft-network` đã dùng ở bản 3.5. Bản 3.7 lưu âm thanh Ogg Vorbis một kênh ở 48 kHz và thêm khoảng lặng ngắn ở đầu để loa quang có thời gian nhận tín hiệu. Ứng dụng phát tệp cục bộ, không gọi dịch vụ đọc của Google. Công tắc **Đọc thông báo** hoạt động độc lập với **Giọng nói** dùng cho lệnh từ micro.
 
 ## Dựng từ mã nguồn
 
@@ -67,7 +67,7 @@ Get-ChildItem .\tests\Test-*.ps1 | ForEach-Object { & $_.FullName }
 
 Bản dựng thử nằm ở `build\portable\DoiLoaTV-debug.apk`, dùng khóa thử cục bộ. Bản này chỉ dùng để cài mới trên máy thử. Các bài kiểm thử Android trên máy tính dùng SDK 35 tại đường dẫn mặc định. Kiểm thử không kết nối TV thật. Để tạo lại biểu tượng từ tệp SVG, chạy `.\tools\Build-Icon.ps1` trong PowerShell 7 trên Windows. Sau đó chạy `java tools/Build-Brand.java` để dựng ảnh bìa từ biểu tượng mới và phông Segoe UI.
 
-Để ký cập nhật, dùng khóa gốc với `-KeyStorePath` và `-KeyAlias`. Truyền mật khẩu bằng biến môi trường `DOILOA_KEYSTORE_PASSWORD` và `DOILOA_KEY_PASSWORD` nếu khác nhau. Khóa ký, thông tin ADB của TV, mật khẩu và thư mục dựng không nằm trong kho. APK 3.6 giữ versionCode 3 để cài đè qua ADB và có thể quay lại [bản 3.5](releases/v3.5/AudioSwitch-3.5.apk) cùng chữ ký.
+Để ký cập nhật, dùng khóa gốc với `-KeyStorePath` và `-KeyAlias`. Truyền mật khẩu bằng biến môi trường `DOILOA_KEYSTORE_PASSWORD` và `DOILOA_KEY_PASSWORD` nếu khác nhau. Khóa ký, thông tin ADB của TV, mật khẩu và thư mục dựng không nằm trong kho. APK 3.7 giữ versionCode 3 để cài đè qua ADB và có thể quay lại [bản 3.6](releases/v3.6/AudioSwitch-3.6.apk) cùng chữ ký.
 
 ## Kiểm tra trước khi phát hành
 
