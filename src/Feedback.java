@@ -21,9 +21,13 @@ final class Feedback {
             default:return "Chưa xác nhận được đầu ra";
         }
     }
-    static String spoken(int result) {
-        if(device(result)==ERROR)return result==Protocol.UNKNOWN?
-                "Chưa xác nhận được đầu ra.":"Không thể chuyển loa.";
-        return text(result).replace("TV","ti vi")+".";
+    static int clip(int result) {
+        switch(result) {
+            case Protocol.TV: return R.raw.using_tv;
+            case Protocol.OPTICAL: return R.raw.using_optical;
+            case Protocol.CHANGED + Protocol.TV: return R.raw.changed_tv;
+            case Protocol.CHANGED + Protocol.OPTICAL: return R.raw.changed_optical;
+            default: return 0;
+        }
     }
 }

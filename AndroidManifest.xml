@@ -1,13 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="vn.cuong.doiloa" android:versionCode="3" android:versionName="3.5">
+    package="vn.cuong.doiloa" android:versionCode="3" android:versionName="3.6">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="34" />
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <queries>
         <package android:name="com.google.android.katniss"/>
-        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
-        <package android:name="com.google.android.tts"/>
     </queries>
     <application android:label="@string/app" android:icon="@drawable/icon"
         android:banner="@drawable/banner" android:allowBackup="false"

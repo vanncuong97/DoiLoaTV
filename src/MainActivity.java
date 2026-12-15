@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        GoogleReader.defaults(this);
+        NoticeReader.defaults(this);
         buttons=new Buttons(this);
         getWindow().setBackgroundDrawableResource(android.R.color.black);
         Rect bounds=getWindowManager().getCurrentWindowMetrics().getBounds();
@@ -160,7 +160,7 @@ public final class MainActivity extends Activity {
         footerIcon.setBackground(box(0x05ffffff,6,0xff587084,1));
         hint=put(page,text(TIP,13.5f,SUB,false,Gravity.START),91,476,747,45);
         hint.setSingleLine(false);hint.setMaxLines(2);
-        put(page,text("v3.5",13,DIM,false,Gravity.END),857,478,59,41);
+        put(page,text("v3.6",13,DIM,false,Gravity.END),857,478,59,41);
         switchText.setNextFocusUpId(accessState.getId());
         switchText.setNextFocusRightId(rows[Protocol.TOGGLE].getId());
         accessState.setNextFocusLeftId(switchText.getId());
@@ -308,7 +308,7 @@ public final class MainActivity extends Activity {
         else showHint("Đã bật lệnh nói. Bấm micro Google rồi nói “Loa TV”, “Loa ngoài” hoặc “Đổi loa”.",MINT);
     }
     private void paintSound() {
-        boolean show=GoogleReader.visible(this),tone=Chime.enabled(this),read=GoogleReader.enabled(this);
+        boolean show=NoticeReader.visible(this),tone=Chime.enabled(this),read=NoticeReader.enabled(this);
         String note=show?"Hiển thị":"";
         if(tone)note+=(note.isEmpty()?"Âm báo":" · âm báo");
         if(read)note+=(note.isEmpty()?"Đọc":" · đọc");
@@ -317,19 +317,15 @@ public final class MainActivity extends Activity {
     }
     /** Three independent preferences, committed as soon as the user presses OK. */
     private final class FeedbackPanel extends android.app.Dialog {
-        private final String[] captions={"Hiển thị trên màn hình","Âm báo","Đọc thông báo · Giọng 7"};
+        private final String[] captions={"Hiển thị trên màn hình","Âm báo","Đọc thông báo"};
         private final FrameLayout[] row=new FrameLayout[3];
         private final TextView[] title=new TextView[3],value=new TextView[3];
         private final SwitchView[] switches=new SwitchView[3];
         private final TextView helper,done;
-        private final Runnable update=new Runnable(){
-            @Override public void run(){
-                if(!isShowing())return;
-                helper.setText(GoogleReader.enabled(MainActivity.this)?GoogleReader.hint():
-                    "Bật đọc thông báo để nghe Giọng 7 của Google.");
-                helper.postDelayed(this,1000);
-            }
-        };
+        private void describeReading(){
+            helper.setText(isOn(2)?"Đọc tên loa sau khi xác nhận đầu ra, kể cả khi không có Internet.":
+                    "Bật Đọc thông báo để nghe tên loa sau khi xác nhận đầu ra.");
+        }
         FeedbackPanel(){
             super(MainActivity.this,android.R.style.Theme_Material_Dialog_NoActionBar);
             requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -367,12 +363,8 @@ public final class MainActivity extends Activity {
             done.setNextFocusUpId(row[2].getId());
             setContentView(panel,new ViewGroup.LayoutParams(px(500),px(354)));
             window.setLayout(px(500),px(354));
-            setOnShowListener(d->{
-                if(GoogleReader.enabled(MainActivity.this))GoogleReader.warm(MainActivity.this);
-                row[0].requestFocus();
-                update.run();
-            });
-            setOnDismissListener(d->{helper.removeCallbacks(update);paintSound();});
+            setOnShowListener(d->{row[0].requestFocus();describeReading();});
+            setOnDismissListener(d->paintSound());
         }
         private void bind(View view,Runnable click,Runnable repaint){
             view.setId(View.generateViewId());
@@ -388,7 +380,7 @@ public final class MainActivity extends Activity {
         }
         private boolean isOn(int i){
             Context c=MainActivity.this;
-            return i==0?GoogleReader.visible(c):i==1?Chime.enabled(c):GoogleReader.enabled(c);
+            return i==0?NoticeReader.visible(c):i==1?Chime.enabled(c):NoticeReader.enabled(c);
         }
         private void paint(int i){
             boolean focused=row[i].isFocused(),on=isOn(i);
@@ -404,13 +396,12 @@ public final class MainActivity extends Activity {
         private void set(int i,boolean on){
             if(isOn(i)==on)return;
             Context c=MainActivity.this;
-            if(i==0)GoogleReader.prefs(c).edit().putBoolean("show",on).apply();
+            if(i==0)NoticeReader.prefs(c).edit().putBoolean("show",on).apply();
             if(i==1)Chime.setEnabled(c,on);
             if(i==2){
-                GoogleReader.prefs(c).edit().putBoolean("read",on).apply();
-                if(on)GoogleReader.warm(c);else GoogleReader.cancel();
-                helper.removeCallbacks(update);
-                update.run();
+                NoticeReader.prefs(c).edit().putBoolean("read",on).apply();
+                if(!on)NoticeReader.cancel();
+                describeReading();
             }
             paint(i);
             paintSound();

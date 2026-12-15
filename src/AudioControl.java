@@ -128,13 +128,13 @@ final class AudioControl {
     private static long generation;
     static void hush(){
         generation++;
-        GoogleReader.cancel();
+        NoticeReader.cancel();
         Chime.cancel();
     }
     private static void play(Context app,int result,boolean settled){
         boolean tone=Chime.enabled(app);
         if(tone)Chime.playStatus(app,result);
-        if(GoogleReader.enabled(app))GoogleReader.say(app,result,tone?760:settled?0:300);
+        if(NoticeReader.enabled(app))NoticeReader.say(app,result,tone?760:settled?0:300);
     }
     private static void whenQuiet(Context app,int result,VoiceService service,VoiceFeedback receipt,long ticket){
         if(service!=VoiceService.active || ticket!=generation){service.dropped++;return;}
@@ -147,13 +147,13 @@ final class AudioControl {
     }
     private static void announce(Context app,int result,VoiceService service,long ticket){
         // Never announce a passive status check, pairing request or service startup.
-        if(GoogleReader.visible(app)){
+        if(NoticeReader.visible(app)){
             String message=Feedback.text(result);
             OutputNotice notice=VoiceService.notice;
             if(notice==null || !notice.show(result))
                 Toast.makeText(app,message,Toast.LENGTH_SHORT).show();
         }
-        if(ticket!=generation || (!Chime.enabled(app) && !GoogleReader.enabled(app)))return;
+        if(ticket!=generation || (!Chime.enabled(app) && !NoticeReader.enabled(app)))return;
         if(service==null){play(app,result,false);return;}
         VoiceFeedback receipt=new VoiceFeedback(android.os.SystemClock.elapsedRealtime(),ticket);
         whenQuiet(app,result,service,receipt,ticket);
@@ -177,9 +177,8 @@ final class AudioControl {
         }
         Context app = context.getApplicationContext();
         if(change){
-            GoogleReader.defaults(app);
+            NoticeReader.defaults(app);
             hush();
-            if(GoogleReader.enabled(app))GoogleReader.warm(app);
         }
         final long ticket=generation;
         WORKER.execute(() -> {

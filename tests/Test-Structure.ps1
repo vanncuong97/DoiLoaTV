@@ -1,4 +1,4 @@
-# Read-only checks on the 3.5 Android source tree. No SDK or device needed.
+# Read-only checks on the 3.6 Android source tree. No SDK or device needed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 [xml]$manifest = Get-Content -LiteralPath "$root\AndroidManifest.xml" -Raw -Encoding UTF8
@@ -13,7 +13,7 @@ function Assert-ManifestCount([string]$Path, [int]$Expected) {
     }
 }
 
-Assert-ManifestCount "/manifest[@package='vn.cuong.doiloa' and @a:versionName='3.5']" 1
+Assert-ManifestCount "/manifest[@package='vn.cuong.doiloa' and @a:versionName='3.6']" 1
 Assert-ManifestCount "/manifest/application[@a:label='@string/app']" 1
 Assert-ManifestCount "/manifest/application/service[@a:name='.VoiceService' and @a:label='@string/app']" 1
 [xml]$strings = Get-Content -LiteralPath "$root\res\values\strings.xml" -Raw -Encoding UTF8
@@ -37,12 +37,15 @@ if ($config.GetAttribute('packageNames', $android) -cne 'com.google.android.katn
     throw 'VoiceService events must be scoped to the TV Assistant.'
 }
 
-# Keep visibility limited to the Assistant, Google TTS and the TTS service query.
-Assert-ManifestCount '/manifest/queries/*' 3
+# Only Assistant command recognition still needs visibility of another package.
+Assert-ManifestCount '/manifest/queries/*' 1
 Assert-ManifestCount "/manifest/queries/package[@a:name='com.google.android.katniss']" 1
-Assert-ManifestCount "/manifest/queries/package[@a:name='com.google.android.tts']" 1
-Assert-ManifestCount '/manifest/queries/intent/*' 1
-Assert-ManifestCount "/manifest/queries/intent/action[@a:name='android.intent.action.TTS_SERVICE']" 1
+$code=Get-ChildItem -Path "$root\src\*.java" | Get-Content -Encoding UTF8
+if ($code -match 'Giọng 7|android\.speech\.tts|com\.google\.android\.tts|GoogleReader') {
+    throw 'Speech must be independent of system TTS.'
+}
+if (-not ($code -cmatch '"Đọc thông báo"')) {throw 'Expected plain reading switch label'}
+if ((Get-ChildItem -Path "$root\res\raw\*.ogg").Count -ne 4) {throw 'Expected four recordings'}
 
 # Only INTERNET may be requested. This also covers uses-permission-sdk-23,
 # QUERY_ALL_PACKAGES, POST_NOTIFICATIONS, RECORD_AUDIO and WRITE_SECURE_SETTINGS.
@@ -86,4 +89,4 @@ function Assert-ImageSize([string]$Name, [int]$Width, [int]$Height) {
 }
 Assert-ImageSize 'banner' 960 540
 Assert-ImageSize 'icon' 512 512
-Write-Output 'Structure 3.5 passed: VoiceService, visibility, permissions, receiver, resources, banner and icon.'
+Write-Output 'Structure 3.6 passed: VoiceService, visibility, permissions, receiver, resources, banner and icon.'

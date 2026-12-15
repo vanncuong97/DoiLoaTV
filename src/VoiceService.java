@@ -154,8 +154,7 @@ public final class VoiceService extends AccessibilityService {
             if((google.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0)googleUid=google.uid;
         }catch(Exception ignored){googleUid=-1;}
         active=this;
-        GoogleReader.defaults(this);
-        if(GoogleReader.enabled(this))GoogleReader.warm(this);
+        NoticeReader.defaults(this);
         AudioControl.warmUp(this,0);
         refresh();
     }

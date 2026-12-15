@@ -9,7 +9,7 @@ public final class ControlReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         String setup = intent.getStringExtra("setup");
         if ("speech".equals(setup)) {
-            setResultData(GoogleReader.report(context));
+            setResultData(NoticeReader.report(context));
             return;
         }
         int action = intent.getIntExtra("output", Protocol.STATUS);
