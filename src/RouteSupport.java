@@ -4,8 +4,10 @@ package vn.cuong.doiloa;
 final class RouteSupport {
     private RouteSupport() {}
 
-    static boolean tested(String device, String model, int sdk) {
-        return "ladybird".equals(device) && "MiTV-MOEU0".equals(model) && sdk == 34;
+    static int current(int status){
+        if(status==Protocol.BOTH_TV)return Protocol.TV;
+        if(status==Protocol.BOTH_OPTICAL)return Protocol.OPTICAL;
+        return status;
     }
 
     static int previous(String firmware, String saved, int seen) {
@@ -18,9 +20,10 @@ final class RouteSupport {
         return seen;
     }
 
-    static int assess(boolean tested, int seen, int status) {
+    static int assess(int seen, int status) {
+        if(status==Protocol.BOTH_TV || status==Protocol.BOTH_OPTICAL)return current(status);
         if (status != Protocol.TV && status != Protocol.OPTICAL) return status;
-        if (tested || seen == 3) return status;
+        if (seen == 3) return status;
         return status == Protocol.TV ? Protocol.NEED_OPTICAL : Protocol.NEED_TV;
     }
 }

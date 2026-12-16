@@ -1,4 +1,4 @@
-# Read-only checks on the 3.9 Android source tree. No SDK or device needed.
+# Read-only checks on the 4.0-preview3 Android source tree. No SDK or device needed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 [xml]$manifest = Get-Content -LiteralPath "$root\AndroidManifest.xml" -Raw -Encoding UTF8
@@ -13,7 +13,12 @@ function Assert-ManifestCount([string]$Path, [int]$Expected) {
     }
 }
 
-Assert-ManifestCount "/manifest[@package='vn.cuong.doiloa' and @a:versionName='3.9' and @a:versionCode='4']" 1
+Assert-ManifestCount "/manifest[@package='vn.cuong.doiloa' and @a:versionName='4.0-preview3' and @a:versionCode='4']" 1
+Assert-ManifestCount "/manifest/uses-sdk[@a:minSdkVersion='28' and @a:targetSdkVersion='34']" 1
+if((Get-Content "$root\Build-Portable.ps1" -Raw) -notmatch "'--min-api','28'" -or
+   ((Test-Path "$root\Build.ps1") -and (Get-Content "$root\Build.ps1" -Raw) -notmatch '--min-api 28 ')){
+    throw 'Dex must target API 28 in both builds.'
+}
 Assert-ManifestCount "/manifest/application[@a:label='@string/app']" 1
 Assert-ManifestCount "/manifest/application/service[@a:name='.VoiceService' and @a:label='@string/app']" 1
 [xml]$strings = Get-Content -LiteralPath "$root\res\values\strings.xml" -Raw -Encoding UTF8
@@ -46,6 +51,12 @@ if ($code -match 'Giọng 7|android\.speech\.tts|com\.google\.android\.tts|Googl
 }
 if (-not ($code -cmatch '"Đọc thông báo"')) {throw 'Expected plain reading switch label'}
 if ((Get-ChildItem -Path "$root\res\raw\*.ogg").Count -ne 4) {throw 'Expected four recordings'}
+
+# Device identity is for the diagnostic screen only. Never use it for routing or ADB.
+$logic=Get-ChildItem -Path "$root\src\*.java" | Where-Object { $_.Name -ne 'MainActivity.java' } | Get-Content -Encoding UTF8
+if($logic -match 'MiTV-MOEU0|ladybird|ULBMIXM|Build\.(MODEL|DEVICE|PRODUCT|BOARD|HARDWARE|VERSION\.INCREMENTAL)') {
+    throw 'Remove device and firmware allowlists from audio and ADB code.'
+}
 
 # Only INTERNET may be requested. This also covers uses-permission-sdk-23,
 # QUERY_ALL_PACKAGES, POST_NOTIFICATIONS, RECORD_AUDIO and WRITE_SECURE_SETTINGS.
@@ -89,4 +100,4 @@ function Assert-ImageSize([string]$Name, [int]$Width, [int]$Height) {
 }
 Assert-ImageSize 'banner' 960 540
 Assert-ImageSize 'icon' 512 512
-Write-Output 'Structure 3.9 passed: VoiceService, visibility, permissions, receiver, resources, banner and icon.'
+Write-Output 'Structure 4.0-preview3 passed: VoiceService, visibility, permissions, receiver, resources, banner and icon.'

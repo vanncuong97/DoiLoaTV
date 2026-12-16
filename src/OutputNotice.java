@@ -51,7 +51,7 @@ final class OutputNotice {
                                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                         PixelFormat.TRANSLUCENT);
                 params.setTitle("DoiLoaNotice");
-                params.setFitInsetsTypes(0);
+                if(android.os.Build.VERSION.SDK_INT>=30)params.setFitInsetsTypes(0);
                 params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
                 windows.addView(live.frame, params);
             }
@@ -187,7 +187,7 @@ final class OutputNotice {
                 setTranslationY(0f);
             }
             AccessibilityManager accessibility = getContext().getSystemService(AccessibilityManager.class);
-            int hold = accessibility == null ? HOLD_MS : accessibility.getRecommendedTimeoutMillis(
+            int hold = accessibility == null || android.os.Build.VERSION.SDK_INT<29 ? HOLD_MS : accessibility.getRecommendedTimeoutMillis(
                     HOLD_MS, AccessibilityManager.FLAG_CONTENT_TEXT | AccessibilityManager.FLAG_CONTENT_ICONS);
             postDelayed(fade, hold + (withMotion ? ENTER_MS : 0));
         }

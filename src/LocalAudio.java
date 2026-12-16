@@ -21,7 +21,7 @@ final class LocalAudio {
     private static final int CNXN=0x4e584e43, AUTH=0x48545541, OPEN=0x4e45504f;
     private static final int CLSE=0x45534c43, WRTE=0x45545257, OKAY=0x59414b4f;
     private static final byte[] EMPTY = new byte[0];
-    private static final Pattern RESULT = Pattern.compile("(?m)^DOILOA_RESULT=(0|1|10|11|20|30|31|34)\\r?$");
+    private static final Pattern RESULT = Pattern.compile("(?m)^DOILOA_RESULT=(0|1|10|11|20|30|31|34|40|41)\\r?$");
     private static final String[] ACTIONS = {"0","1","2","3"};
     private final Socket socket;
     private final DataInputStream input;
@@ -320,6 +320,7 @@ final class LocalAudio {
                 int code=Integer.parseInt(match.group(1));
                 if (match.find()) break;
                 if ((code==Protocol.TV || code==Protocol.OPTICAL) && action<Protocol.TOGGLE && action!=code) break;
+                if ((code==Protocol.BOTH_TV || code==Protocol.BOTH_OPTICAL) && action!=Protocol.STATUS)break;
                 if (code==10 || code==11) {
                     if (action!=Protocol.TOGGLE && action!=code-Protocol.CHANGED) break;
                 }

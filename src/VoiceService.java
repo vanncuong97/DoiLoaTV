@@ -60,8 +60,11 @@ public final class VoiceService extends AccessibilityService {
 
     static boolean connected(){return active!=null;}
     private boolean listening;
+    // Older systems do not offer the complete query confirmation / dismissal flow.
+    // Keep the remote and the offline announcements independent of Assistant events.
+    static boolean supportsVoice(){return android.os.Build.VERSION.SDK_INT>=33;}
     static boolean enabled(Context c){
-        return c.getSharedPreferences("voice",MODE_PRIVATE).getBoolean("listen",true);
+        return supportsVoice() && c.getSharedPreferences("voice",MODE_PRIVATE).getBoolean("listen",true);
     }
     static void enable(Context c,boolean on){
         c.getSharedPreferences("voice",MODE_PRIVATE).edit().putBoolean("listen",on).apply();
@@ -129,8 +132,8 @@ public final class VoiceService extends AccessibilityService {
         info.packageNames=new String[]{GOOGLE};
         info.eventTypes=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-                | AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
-                | AccessibilityEvent.TYPE_SPEECH_STATE_CHANGE;
+                | AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED;
+        if(supportsVoice())info.eventTypes|=AccessibilityEvent.TYPE_SPEECH_STATE_CHANGE;
         // Only request the window of Google's own user_query node. Never enumerate other apps.
         if(LocalAudio.controlReady)info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
         else info.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
@@ -213,7 +216,7 @@ public final class VoiceService extends AccessibilityService {
                 invalid++;plateState="late";return;
             }
             checks++;
-            AccessibilityNodeInfo root=getRootInActiveWindow(0);
+            AccessibilityNodeInfo root=activeRoot();
             if(!google(root,id) || named(root,"keyboard_input")!=null){
                 invalid++;plateState="notVoice";return;
             }
@@ -304,9 +307,12 @@ public final class VoiceService extends AccessibilityService {
         return named(root,"response")!=null || named(root,"compact_results_container")!=null
                 || named(root,"fullscreen_results_container")!=null;
     }
+    private AccessibilityNodeInfo activeRoot(){
+        return android.os.Build.VERSION.SDK_INT>=33?getRootInActiveWindow(0):getRootInActiveWindow();
+    }
     private static boolean eligible(AccessibilityNodeInfo n,int id) {
         return google(n,id) && QUERY.equals(n.getViewIdResourceName()) && n.isVisibleToUser()
-                && !n.isEditable() && !n.isPassword() && !n.isAccessibilityDataSensitive();
+                && !n.isEditable() && !n.isPassword() && (android.os.Build.VERSION.SDK_INT<34 || !n.isAccessibilityDataSensitive());
     }
     private void begin(long now,int id,boolean speech) {
         window=id;lastStart=now;micPending=false;
@@ -332,7 +338,7 @@ public final class VoiceService extends AccessibilityService {
         // Only queried after a voice command, never for media playback or a remote shortcut.
         if(VoiceAudio.recognition(this)==1 || VoiceAudio.assistantSpeaking(this))return true;
         try{
-            AccessibilityNodeInfo root=getRootInActiveWindow(0);
+            AccessibilityNodeInfo root=activeRoot();
             return google(root,window) && (named(root,"user_query")!=null || resultVisible(root));
         }catch(RuntimeException ignored){return false;}
     }
@@ -347,7 +353,7 @@ public final class VoiceService extends AccessibilityService {
         if(now-event.getEventTime()>2000 || AudioControl.pairing ||
                 (screen!=null && screen.recording())) {cancel();return;}
         events++;
-        if(kind==AccessibilityEvent.TYPE_SPEECH_STATE_CHANGE){
+        if(supportsVoice() && kind==AccessibilityEvent.TYPE_SPEECH_STATE_CHANGE){
             speech++;
             int flags=event.getSpeechStateChangeTypes();
             if((flags&AccessibilityEvent.SPEECH_STATE_LISTENING_START)!=0) {
@@ -366,7 +372,7 @@ public final class VoiceService extends AccessibilityService {
             if(!google(source,eventId))noSource++;
             else if(QUERY.equals(source.getViewIdResourceName())){changed=true;textEvents++;}
         }
-        AccessibilityNodeInfo root=getRootInActiveWindow(0);
+        AccessibilityNodeInfo root=activeRoot();
         if(!google(root,eventId)){misses++;return;}
         windows++;
         boolean fresh=(micPending && now-lastMic<VoiceGate.MAX_TIME);
@@ -418,7 +424,7 @@ public final class VoiceService extends AccessibilityService {
         main.postDelayed(()->{
             if(active!=this || window!=id || !gate.done())return;
             try{
-                AccessibilityNodeInfo current=getRootInActiveWindow(0);
+                AccessibilityNodeInfo current=activeRoot();
                 if(google(current,id) && named(current,"user_query")!=null)remaining++;
                 else notVisible++;
             }catch(RuntimeException ignored){}

@@ -88,7 +88,7 @@ try {
     # A single input archive keeps the D8 batch invocation short, even in deep checkouts.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory("$($stage.FullName)\classes", "$($stage.FullName)\classes.jar")
-    Invoke-PortableTool "$tools\d8.bat" @('--min-api','34','--lib',$android,'--output','.','classes.jar')
+    Invoke-PortableTool "$tools\d8.bat" @('--min-api','28','--lib',$android,'--output','.','classes.jar')
     Invoke-PortableTool "$tools\aapt.exe" @('add','raw.apk','classes.dex')
     Invoke-PortableTool "$tools\zipalign.exe" @('-f','4','raw.apk','aligned.apk')
 

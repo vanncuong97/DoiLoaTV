@@ -115,15 +115,15 @@ final class AudioControl {
 
     // Serialized on WORKER. Only verified passive observations count. Never probe by switching.
     private static int assess(Context app, int status) {
-        if (status != Protocol.TV && status != Protocol.OPTICAL) return status;
-        if (RouteSupport.tested(Build.DEVICE, Build.MODEL, Build.VERSION.SDK_INT)) return status;
+        int current=RouteSupport.current(status);
+        if (current!=Protocol.TV && current!=Protocol.OPTICAL)return status;
         SharedPreferences prefs = app.getSharedPreferences("route_support", Context.MODE_PRIVATE);
         String build = Build.FINGERPRINT;
         int before = RouteSupport.previous(build, prefs.getString("firmware", ""), prefs.getInt("seen", 0));
-        int seen = RouteSupport.observe(before, status);
+        int seen = RouteSupport.observe(before, current);
         if (seen != before)
             prefs.edit().putString("firmware", build).putInt("seen", seen).apply();
-        return RouteSupport.assess(false, seen, status);
+        return RouteSupport.assess(seen, status);
     }
 
     private static int check(Context app, int action, boolean authorize) {

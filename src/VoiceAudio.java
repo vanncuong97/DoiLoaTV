@@ -16,7 +16,7 @@ final class VoiceAudio {
             if(audio!=null){
                 for(AudioRecordingConfiguration item:audio.getActiveRecordingConfigurations()){
                     if(item.getClientAudioSource()==MediaRecorder.AudioSource.VOICE_RECOGNITION
-                            && !item.isClientSilenced())return 1;
+                            && (android.os.Build.VERSION.SDK_INT<29 || !item.isClientSilenced()))return 1;
                 }
                 return 0;
             }

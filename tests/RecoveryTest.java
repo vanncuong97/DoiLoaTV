@@ -22,7 +22,7 @@ public final class RecoveryTest {
         for(int n=0;n<10;n++)Handler.advance();
         expect(Handler.now>120000 && !LocalAudio.controlReady);
         expect(LocalAudio.actions.size()==10 && LocalAudio.actions.stream().allMatch(x->x==Protocol.STATUS));
-        LocalAudio.result=Protocol.TV;
+        LocalAudio.result=Protocol.BOTH_TV;
         Handler.advance();
         noTimer();
         expect(LocalAudio.controlReady && AudioControl.lastLocal==Protocol.TV && receipts==0);
@@ -31,7 +31,7 @@ public final class RecoveryTest {
         LocalAudio.result=Protocol.AUDIO_PENDING;
         AudioControl.request(service,Protocol.TOGGLE,r->expect(r==Protocol.AUDIO_PENDING));
         expect(!LocalAudio.controlReady);
-        LocalAudio.result=Protocol.OPTICAL;
+        LocalAudio.result=Protocol.BOTH_OPTICAL;
         Handler.advance();
         noTimer();
         expect(LocalAudio.actions.equals(Arrays.asList(2,3)) && receipts==0 && LocalAudio.controlReady);
@@ -42,7 +42,7 @@ public final class RecoveryTest {
         LocalAudio.result=Protocol.ROUTE_UNVERIFIED;
         Handler.advance();
         expect(!LocalAudio.controlReady);
-        LocalAudio.result=Protocol.OPTICAL;
+        LocalAudio.result=Protocol.BOTH_OPTICAL;
         Handler.advance();
         noTimer();
         expect(LocalAudio.controlReady);
@@ -83,8 +83,18 @@ public final class RecoveryTest {
             for(int n=0;n<4;n++)Handler.advance();
             noTimer();
         }
-        // Interruption while the worker is reading must invalidate the result before publishing.
+        Build.FINGERPRINT="new firmware";
         LocalAudio.result=Protocol.TV;
+        AudioControl.request(service,Protocol.STATUS,r->expect(r==Protocol.NEED_OPTICAL));
+        expect(!LocalAudio.controlReady);
+        LocalAudio.result=Protocol.OPTICAL;
+        AudioControl.request(service,Protocol.STATUS,r->expect(r==Protocol.OPTICAL));
+        expect(LocalAudio.controlReady);
+        Build.FINGERPRINT="another firmware";
+        AudioControl.request(service,Protocol.STATUS,r->expect(r==Protocol.NEED_TV));
+        expect(!LocalAudio.controlReady);
+        // Interruption while the worker is reading must invalidate the result before publishing.
+        LocalAudio.result=Protocol.BOTH_TV;
         LocalAudio.onRead=AudioControl::stopRecovery;
         AudioControl.recover(service);
         Handler.advance();
@@ -147,7 +157,17 @@ class Executors {
 class Context {
     static final int MODE_PRIVATE=0;
     Context getApplicationContext(){return this;}
-    SharedPreferences getSharedPreferences(String name,int mode){throw new AssertionError();}
+    private final SharedPreferences prefs=new SharedPreferences(){
+        int seen;
+        String build="";
+        public int getInt(String key,int def){return seen;}
+        public String getString(String key,String def){return build;}
+        public SharedPreferences edit(){return this;}
+        public SharedPreferences putString(String key,String value){build=value;return this;}
+        public SharedPreferences putInt(String key,int value){seen=value;return this;}
+        public void apply(){}
+    };
+    SharedPreferences getSharedPreferences(String name,int mode){return prefs;}
 }
 interface SharedPreferences {
     String getString(String key,String def);
@@ -158,7 +178,7 @@ interface SharedPreferences {
     void apply();
 }
 class Build {
-    static final String DEVICE="ladybird", MODEL="MiTV-MOEU0", FINGERPRINT="Test";
+    static String FINGERPRINT="Test";
     static class VERSION {static final int SDK_INT=34;}
 }
 class VoiceService extends Context {

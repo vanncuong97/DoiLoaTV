@@ -3,7 +3,7 @@ package vn.cuong.doiloa;
 /** A bound service and a verified, on-demand ADB link are independent. */
 enum ConnectionStatus {
     ACTIVE("Hoạt động", true), CONNECTED("Đã kết nối", true),
-    CONNECTING("Đang kết nối"), CONFIRM("Chờ xác nhận"),
+    CONNECTING("Đang kết nối"), CHECKING("Đang kiểm tra"), CONFIRM("Chờ xác nhận"),
     DISABLED("Chưa bật"), LOST("Mất kết nối"), OFFLINE("Chưa kết nối"),
     TEMPORARY("Chưa lưu khóa"), UNCONFIRMED("Chưa cho phép"), INCOMPATIBLE("Không tương thích"),
     PAIR("Cần cấp quyền"), KEY_ERROR("Lỗi khóa"), UNVERIFIED("Chưa xác minh");
@@ -12,16 +12,18 @@ enum ConnectionStatus {
     final boolean ready;
     ConnectionStatus(String label){this(label,false);}
     ConnectionStatus(String label, boolean ready){this.label=label;this.ready=ready;}
-    boolean pending(){return this==CONNECTING || this==CONFIRM;}
+    boolean pending(){return this==CONNECTING || this==CHECKING || this==CONFIRM;}
 
     static ConnectionStatus accessibility(boolean bound, boolean enabled, long bindAgeMs){
         if(bound)return ACTIVE;
         if(!enabled)return DISABLED;
         return bindAgeMs<6000?CONNECTING:LOST;
     }
-    static ConnectionStatus adb(boolean pairing, boolean connecting, int result){
+    // STATUS checks whether a saved key works and verifies the output.
+    // Only an explicit connection request can prompt for owner approval.
+    static ConnectionStatus adb(boolean pairing, boolean checking, int result){
         if(pairing)return CONFIRM;
-        if(connecting)return CONNECTING;
+        if(checking)return CHECKING;
         switch(result){
             case Protocol.TV: case Protocol.OPTICAL:
             case Protocol.CHANGED: case Protocol.CHANGED+Protocol.OPTICAL:

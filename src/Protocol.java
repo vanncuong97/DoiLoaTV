@@ -21,6 +21,8 @@ final class Protocol {
     static final int NEED_TV = 32;
     static final int NEED_OPTICAL = 33;
     static final int NO_HAL_ROUTE = 34;
+    // Internal STATUS results. Both output ports are advertised AND the current route was verified.
+    static final int BOTH_TV = 40, BOTH_OPTICAL = 41;
 
     static boolean needsSetup(int result) {
         return result==PAIR || result==KEY_ERROR || result==OFFLINE

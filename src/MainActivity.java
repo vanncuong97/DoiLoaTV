@@ -28,7 +28,8 @@ public final class MainActivity extends Activity {
     private Buttons buttons;
     private float unit;
     private int capturing=-1, output=-1, swallowed=-1, requestNumber;
-    private boolean running,setupNeeded,waiting,inspecting;
+    private boolean running,setupNeeded,inspecting;
+    private boolean waiting=true; // First onResume requests a passive status check.
     private int px(float d){return Math.round(unit*d);}
     private int accent(){return output==Protocol.OPTICAL?PURPLE:MINT;}
     private GradientDrawable box(int fill,int radius,int stroke,float width){
@@ -95,8 +96,13 @@ public final class MainActivity extends Activity {
         NoticeReader.defaults(this);
         buttons=new Buttons(this);
         getWindow().setBackgroundDrawableResource(android.R.color.black);
-        Rect bounds=getWindowManager().getCurrentWindowMetrics().getBounds();
-        unit=Math.min(bounds.width()/960f,bounds.height()/540f);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            Rect bounds=getWindowManager().getCurrentWindowMetrics().getBounds();
+            unit=Math.min(bounds.width()/960f,bounds.height()/540f);
+        }else{
+            android.util.DisplayMetrics display=getResources().getDisplayMetrics();
+            unit=Math.min(display.widthPixels/960f,display.heightPixels/540f);
+        }
         FrameLayout root=new FrameLayout(this);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xff0d2130,0xff08121f,0xff060e1a}));
@@ -120,7 +126,7 @@ public final class MainActivity extends Activity {
         source=put(hero,center("Đang kiểm tra…",32,WHITE,true),14,207,376,43);
         source.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         routeCaption=put(hero,center("",14,SUB,false),14,250,376,24);
-        switchText=put(hero,center("Đang kết nối…",17,INK,true),24,292,356,53);
+        switchText=put(hero,center("Vui lòng chờ…",17,INK,true),24,292,356,53);
         action(switchText,v->{
             if(AudioControl.pairing){LocalAudio.cancelPrompt();return;}
             if(running || waiting)return;
@@ -153,12 +159,13 @@ public final class MainActivity extends Activity {
         voiceText=put(voice,text("Giọng nói",17,WHITE,true,Gravity.START),17,12,136,36);
         voiceSwitch=put(voice,new SwitchView(),158,20,41,21);
         voiceBadge=put(voice,text("",13,SUB,false,Gravity.START),17,45,184,30);
-        action(voice,v->toggleVoice(),this::paintVoice,"Bật hoặc tắt lệnh đổi loa từ nút micro Google.");
+        action(voice,v->toggleVoice(),this::paintVoice,VoiceService.supportsVoice()
+                ?"Bật hoặc tắt lệnh đổi loa từ nút micro Google.":VOICE_LIMIT);
         footerIcon=put(page,center("OK",12,SUB,true),44,487,35,23);
         footerIcon.setBackground(box(0x05ffffff,6,0xff587084,1));
         hint=put(page,text(TIP,13.5f,SUB,false,Gravity.START),91,476,747,45);
         hint.setSingleLine(false);hint.setMaxLines(2);
-        put(page,text("v3.9",13,DIM,false,Gravity.END),857,478,59,41);
+        put(page,text("4.0 P3",12,DIM,false,Gravity.END),841,478,75,41);
         switchText.setNextFocusUpId(accessState.getId());
         switchText.setNextFocusRightId(rows[Protocol.TOGGLE].getId());
         accessState.setNextFocusLeftId(switchText.getId());
@@ -198,7 +205,7 @@ public final class MainActivity extends Activity {
         if(VoiceService.connected()){openAccessSettings();return;}
         if(android.os.Build.VERSION.SDK_INT!=34 || android.os.Process.myUid()>=100000){
             new AlertDialog.Builder(this).setTitle("Bật Trợ năng trên TV")
-                .setMessage("Kích hoạt trong app chỉ hỗ trợ hồ sơ chính trên Android 14. Mở cài đặt Trợ năng và chọn Audio Switch trên TV này.")
+                .setMessage("Chọn Mở cài đặt, tìm Audio Switch trong mục Trợ năng rồi bật dịch vụ. Sau đó nhấn Quay lại để kiểm tra trạng thái.")
                 .setNegativeButton("Đóng",null).setPositiveButton("Mở cài đặt",(d,w)->openAccessSettings()).show();
             return;
         }
@@ -416,19 +423,22 @@ public final class MainActivity extends Activity {
     }
     private void paintVoice(){
         boolean on=VoiceService.enabled(this),focused=voice.isFocused();
-        String detail=!on?"Tắt":!VoiceService.connected()?"Bật · Cần Trợ năng":
+        String detail=!VoiceService.supportsVoice()?"Cần Android 13+":!on?"Tắt":!VoiceService.connected()?"Bật · Cần Trợ năng":
                 !adbStatus().ready?"Bật · Chờ ADB":!LocalAudio.controlReady?"Bật · Chờ đầu ra":"Bật · Micro Google";
         voice.setBackground(box(focused?WHITE:0xff142438,18,focused?WHITE:BORDER,1));
         voiceText.setTextColor(focused?INK:WHITE);
         icon(voiceText,Glyph.MIC,focused?INK:on?MINT:DIM,21,9);
         voiceBadge.setText(detail);
         voiceBadge.setTextColor(focused?0xff315264:on?SUB:DIM);
+        voiceSwitch.setVisibility(VoiceService.supportsVoice()?View.VISIBLE:View.GONE);
         voiceSwitch.on=on;
         voiceSwitch.focused=focused;
         voiceSwitch.invalidate();
         voice.setContentDescription("Lệnh giọng nói, "+detail);
     }
+    private static final String VOICE_LIMIT="Lệnh qua micro Google cần Android 13 trở lên. Phím remote và Đọc thông báo vẫn dùng được khi TV hỗ trợ đổi loa.";
     private void toggleVoice(){
+        if(!VoiceService.supportsVoice()){showHint(VOICE_LIMIT,WARM);return;}
         boolean on=!VoiceService.enabled(this);
         VoiceService.enable(this,on);
         paintVoice();
@@ -647,11 +657,11 @@ public final class MainActivity extends Activity {
     private String advice(){
         switch(linkResult){
             case Protocol.NEED_OPTICAL:
-                return "Đã xác minh loa TV. Chọn S/PDIF trong cài đặt âm thanh của TV rồi trở lại Audio Switch để kiểm tra cổng quang.";
+                return "Đã nhận loa TV. Nếu TV có cổng quang, chọn S/PDIF trong cài đặt âm thanh, rồi trở lại đây để xác minh lần đầu.";
             case Protocol.NEED_TV:
                 return "Đã xác minh S/PDIF. Chọn Loa TV trong cài đặt âm thanh của TV rồi trở lại Audio Switch để kiểm tra loa TV.";
             case Protocol.NO_HAL_ROUTE:
-                return "TV không cung cấp thông tin đầu ra theo định dạng app đọc được. Hãy thử lại khi đang phát âm thanh.";
+                return "ADB đã kết nối. Chưa đọc được đường phát từ TV. Hãy phát âm thanh qua Loa TV hoặc S/PDIF rồi kiểm tra lại.";
             case Protocol.API_MISSING:
                 return "Hệ thống thiếu hoặc từ chối giao diện điều khiển âm thanh cần thiết. App chưa thể đổi loa trên bản hệ thống này.";
             case Protocol.ROUTE_UNVERIFIED:
@@ -676,10 +686,20 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String routeSummary(){
+        if(!adbStatus().ready)return "Chờ ADB";
+        if(linkResult==Protocol.NEED_OPTICAL)return "Đã nhận loa TV · Cần thử S/PDIF";
+        if(linkResult==Protocol.NEED_TV)return "Đã nhận S/PDIF · Cần thử loa TV";
+        if(output==Protocol.TV && LocalAudio.controlReady)return "Loa TV · Sẵn sàng";
+        if(output==Protocol.OPTICAL && LocalAudio.controlReady)return "S/PDIF · Sẵn sàng";
+        if(linkResult==Protocol.API_MISSING)return "Thiếu giao diện điều khiển";
+        return "Chưa xác minh";
+    }
     private void showDeviceInfo(){showDeviceInfo("Thông tin TV");}
     private void showDeviceInfo(String title){
         new AlertDialog.Builder(this).setTitle(title)
-            .setMessage(deviceName()+"\nADB nội bộ · "+adbStatus().label+"  ·  Mã "+linkResult+"\n\n"+advice())
+            .setMessage(deviceName()+"\nADB nội bộ · "+adbStatus().label+"\nÂm thanh · "+routeSummary()
+                    +"\nTrợ năng · "+accessStatus().label+"\n\nMã "+linkResult+"  ·  "+advice())
             .setNegativeButton("Đóng",null)
             .setPositiveButton("Kiểm tra lại",(d,w)->refreshRoute()).show();
     }
@@ -719,7 +739,10 @@ public final class MainActivity extends Activity {
             }
             AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                     .setTitle("Kết nối ADB nội bộ")
-                    .setMessage(deviceName()+"\n\nADB có quyền điều khiển hệ thống. App kết nối TV này để đổi loa, xác nhận lệnh Google và thiết lập Trợ năng khi bạn đồng ý riêng."
+                    .setMessage(deviceName()+"\n\nADB có quyền điều khiển hệ thống. App kết nối TV này để đổi loa"
+                        +(VoiceService.supportsVoice()?" và xác nhận lệnh Google.":".")
+                        +(android.os.Build.VERSION.SDK_INT==34 && android.os.Process.myUid()<100000
+                            ?" App chỉ thiết lập Trợ năng khi bạn đồng ý riêng.":"")
                         + "\n\nChỉ chọn “Luôn cho phép” khi mã khóa trên TV trùng với mã sau\n" + fp)
                     .setNegativeButton("Thông tin TV", (d,w)->showDeviceInfo())
                     .setPositiveButton("Kết nối", (d,w) -> {
@@ -731,7 +754,9 @@ public final class MainActivity extends Activity {
                         paintStatus();
                     });
             dialog.setNeutralButton("Xóa khóa",(d,w)->confirmForget());
-            dialog.show();
+            AlertDialog setup=dialog.show();
+            // Some older TV layouts initially focus the first (forget key) action.
+            setup.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
         });
     }
 
@@ -743,7 +768,7 @@ public final class MainActivity extends Activity {
             if (!Protocol.verified(result)) showHint(advice(), WARM);
             else if(resumed && !VoiceService.connected()){
                 accessState.requestFocus();
-                showHint("Đã kết nối ADB. Nhấn OK trên ô Trợ năng để thiết lập phím và lệnh nói.",MINT);
+                showHint("Đã kết nối ADB. Nhấn OK trên ô Trợ năng để thiết lập phím remote.",MINT);
             }
         }
         if (VoiceService.screen != null && VoiceService.screen != this) VoiceService.screen.refreshRoute();
@@ -782,7 +807,7 @@ public final class MainActivity extends Activity {
         }
         paintHero();paintStatus();
         if(!recording() && switchText.isFocused())
-            showHint(output<0?advice():!VoiceService.connected()?"Nhấn ↑ rồi OK để thiết lập Trợ năng cho phím remote và lệnh nói.":"Đổi đầu ra giữa loa TV và cổng quang.",output<0?WARM:SUB);
+            showHint(output<0?advice():!VoiceService.connected()?"Nhấn ↑ rồi OK để thiết lập Trợ năng cho phím remote.":"Đổi đầu ra giữa loa TV và cổng quang.",output<0?WARM:SUB);
     }
     private void refreshRoute() {
         if (running || AudioControl.pairing){paintStatus();return;}
