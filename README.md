@@ -4,6 +4,10 @@
 
 Chuyển giữa loa tích hợp và cổng quang S/PDIF khi đang xem TV. Dùng phím remote, nút micro Google hoặc mở ứng dụng. Lệnh chuyển loa chạy nền, không mở Cài đặt và không gửi lệnh tạm dừng video.
 
+**Mã Downloader của bản 4.0 Preview 3** · [**3528560**](https://aftv.news/3528560)
+
+Mở Downloader trên TV, nhập `3528560` vào ô địa chỉ rồi chọn **Go** để tải `AudioSwitch-4.0-preview3.apk`.
+
 [**Tải APK 4.0 Preview 3**](https://raw.githubusercontent.com/vanncuong97/DoiLoaTV/main/releases/v4.0-preview3/AudioSwitch-4.0-preview3.apk) · [SHA-256](releases/v4.0-preview3/SHA256SUMS.txt) · [Kết quả kiểm thử](releases/v4.0-preview3/README.md) · [Bản 3.9](releases/v3.9/README.md)
 
 Đây là **bản thử nghiệm** cho Android TV và Google TV từ Android 9 (API 28). Audio Switch kiểm tra khả năng kết nối ADB và đầu ra âm thanh trên từng TV. Khi mở ứng dụng, ô **ADB nội bộ** hiển thị “Đang kiểm tra” trước khi báo kết quả.

@@ -1,5 +1,9 @@
 # Audio Switch 4.0 Preview 3
 
+**Mã Downloader của bản 4.0 Preview 3** · [**3528560**](https://aftv.news/3528560)
+
+Mở Downloader trên TV, nhập `3528560` vào ô địa chỉ rồi chọn **Go** để tải `AudioSwitch-4.0-preview3.apk`.
+
 [APK đã ký](AudioSwitch-4.0-preview3.apk) · [Mã kiểm tra SHA-256](SHA256SUMS.txt) · [Hướng dẫn](../../README.md)
 
 Bản thử nghiệm cho Android TV và Google TV từ Android 9. Giữ gói `vn.cuong.doiloa` và mã phiên bản 4. Nút micro Google cần Android 13 trở lên và còn phụ thuộc phiên bản ứng dụng Google. Điều khiển bằng phím remote và đọc thông báo có thể dùng độc lập với micro.
